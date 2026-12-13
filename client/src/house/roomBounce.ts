@@ -1,0 +1,164 @@
+import * as T from "three";
+import { LAYOUT } from "./villaConfig";
+import { NIGHT_SILK, type DayPhase } from "../houseConfig";
+
+import {roomEmission,poolVertex} from "./roomLightBudget";
+
+// Soft cove spill is attached to the wallpaper after wall transforms. It
+// follows the attic pitch and recedes with the cut rather than floating as
+// a light strip when a room opens. No new lamps, draw passes or glow sprites.
+const silk=new T.Color(NIGHT_SILK);
+const wallWash=`
+  float wallTop = vRoomP.y < 2.96 ? 2.87 : 5.42;
+  if (vRoomP.y > 5.54 && vRoomP.x > 0.075)
+    wallTop = 7.84 - abs(vRoomP.x-1.875);
+  float gap = abs(wallTop-vRoomP.y);
+  float cove = 1.0-smoothstep(0.0, .64, gap);
+  float spill = .43 + .08*cove*cove;
+`;
+// Two very broad pools tucked under the ground-floor pendants. dot products
+// keep the falloff cheap, even on large floor triangles. Omit the projecting
+// terrace and other outdoor surfaces by selecting the interior finishes only.
+const floorWash=`
+  vec2 diningDelta = vRoomP.xz - vec2(-.39,-.21);
+  vec2 salonDelta = vRoomP.xz - vec2(2.85,-1.02);
+  float dining = max(0.,1.-.29*dot(diningDelta,diningDelta));
+  float salon = max(0.,1.-.28*dot(salonDelta,salonDelta));
+  float pool = vRoomP.y<.6 ? .09*dining*dining+.09*salon*salon : 0.;
+  vec2 liftDelta = vRoomP.xz - vec2(.90,-1.35);
+  float landing = max(0.,1.-.36*dot(liftDelta,liftDelta));
+  float base = .49;
+  float spill = vRoomP.w > .8 ? base + pool + .08*landing*landing : (vRoomP.w < -.8 ? .50 : .42);
+`;
+// Only upward-facing furnishings take the full downwash. The side falloff
+// keeps the legs and undersides readable without flattening their forms.
+const fabricWash=`
+  float upward=max(0.,vRoomP.w);
+  float indoor=1.-step(2.825,vRoomP.z);
+  if(vRoomP.y>=3. && vRoomP.x < -1.2 && vRoomP.z>.4) indoor=0.;
+  vRoomP.w=indoor*(.42+.095*upward);
+`;
+// Light the four existing vertical shaft posts as diffusers. The opaque
+// corner rails follow their storey; glass, openings and moving parts stay clear.
+const el=LAYOUT.elevator;
+const shaftWash=`
+  vec2 corner=min(abs(vRoomP.xz-vec2(${el.x0},${el.z0})),abs(vRoomP.xz-vec2(${el.x1},${el.z1})));
+  float strip=1.-smoothstep(.021,.024,length(corner));
+  vRoomP.w=.34+.44*strip;
+`;
+// Vertex falloff only on the conservatory arc, pergola and front steps.
+// Do not lift the entire garden, sea or sky with a global exposure change.
+const {cx,cz}=LAYOUT.sunroom;
+const gardenWash=`
+  vec2 p=vRoomP.xz;
+  float arc=(1.-smoothstep(${cx},-.75,p.x))*smoothstep(.21,${cz},p.y)
+    *(1.-smoothstep(2.53,3.1,length(p-vec2(${cx},${cz}))));
+  float trellis=(1.-smoothstep(.77,1.,abs(p.x+4.39)))*(1.-smoothstep(1.69,1.95,abs(p.y+1.25)));
+  // The new stair treads span 2.56 units. Both outer ends must receive
+  // the wash: the long triangles have no intermediate vertices.
+  float porch=(1.-smoothstep(1.30,1.82,abs(p.x-.55)))*(1.-smoothstep(.87,1.6,abs(p.y-3.72)));
+  float stone=1.-smoothstep(1.01,1.13,length(p-vec2(${LAYOUT.fountain.cx},${LAYOUT.fountain.cz})));
+  vRoomP.w=.32*arc+.25*trellis+(.23+.12*max(0.,vRoomP.w))*porch+.15*stone;
+`;
+// Reuse the wall's existing slot so the glow leaves with the portico.
+// Shade the flutes by orientation; soften the falloff from the pendant
+// onto the pediment rather than painting the whole frontage yellow.
+const entryWash=(slot:number)=>`
+  vec3 entryP=vRoomP.xyz-vec3(.55,2.60,3.75);
+  float mask=1.-smoothstep(.70,1.67,abs(entryP.x));
+  mask*=smoothstep(2.855,2.99,vRoomP.z);
+  float towardsLamp=max(0.,dot(objectNormal,normalize(-entryP+vec3(0.,.025,0.))));
+  float pool=1.-smoothstep(.23,1.99,length(entryP*vec3(.79,.70,.86)));
+  vRoomP.w=villaWallSlot==${slot}.0 ? mask*(.095+(.16+.09*towardsLamp)*pool) : 0.;
+`;
+const basinWash=`
+  vec2 waterDelta=vRoomP.xz-vec2(${LAYOUT.fountain.cx},${LAYOUT.fountain.cz});
+  float shallow=smoothstep(.02,.77,dot(waterDelta,waterDelta));
+  outgoingLight += roomBounceGain*vec3(.074,.304,.44)*(1.-.53*shallow);
+`;
+export function bindRoomBounce(root:T.Group){
+  const emission=roomEmission();
+  const gain={value:0};
+  let lace:T.MeshStandardMaterial|undefined;
+  const dressed=new Set<T.Material>();
+  const variants={
+    furniture:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>(),
+    lift:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>(),
+    garden:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>(),
+  };
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial) || o.material.transparent)return;
+    let mat:T.MeshStandardMaterial=o.material;
+    if(mat.name==="salon_lace_glow"){lace=mat;return;}
+    const paper=mat.map?.name==="villa_indoor_wallpaper";
+    const slab=mat.name==="villa_partitioned_ground_floors"||mat.name==="villa_greige_wide_oak"||mat.name==="villa_greige_oak_with_attic_bath";
+    const roofCeiling=mat.name==="villa_roof_inner";
+    const parent=o.parent?.name??"";
+    // A single unbaked windowTrim mesh can remain in either batch. Keep
+    // the mouldings and landing lit along with the vertex-colour parts.
+    const trim=mat.emissive.getHex()===0xfffdf8;
+    const entrySlot:number|undefined=o.name==="wall_batch" && (mat.vertexColors||trim) && mat.metalness<.1
+      ? o.userData.wallRanges?.find((r:{name:string})=>r.name==="wall_1f_s_cutdecor")?.slot : undefined;
+    const pass=entrySlot!==undefined?"entry":mat.name==="manor_fountain_water"?"basin":paper?"paper":slab?"floors":roofCeiling?"ceiling":/^elevator_f[123]$/.test(parent)?"lift":
+      parent==="courtyard"?"garden":/^furn_[123]f$/.test(parent)?"furniture":null;
+    if(!pass)return;
+    if(pass==="garden"||pass==="lift"||pass==="furniture"){
+      const isGlowingLamp = mat.emissive.getHex()!==0 && mat.emissiveIntensity>0.22;
+      if(pass==="furniture"){
+        if(mat.metalness>0.55 || isGlowingLamp)return;
+      } else {
+        if(mat.metalness>.1 || (mat.emissive.getHex()!==0 && !(pass==="garden" && (mat.vertexColors||trim))))return;
+      }
+      // Batches share materials across the house and town. Keep each mask
+      // local and let phase changes still reach the original trim material.
+      const local=variants[pass];
+      let variant=local.get(mat);
+      if(!variant){
+        variant=mat.clone();
+        const source=mat,copy=variant;
+        if(source.emissive.getHex()!==0)copy.onBeforeRender=()=>{copy.emissiveIntensity=source.emissiveIntensity;};
+        variant.onBeforeCompile=mat.onBeforeCompile;
+        variant.customProgramCacheKey=mat.customProgramCacheKey.bind(mat);
+        local.set(mat,variant);
+      }
+      o.material=mat=variant;
+    }
+    if(dressed.has(mat))return;
+    dressed.add(mat);
+    const previous=mat.onBeforeCompile;
+    const key=mat.customProgramCacheKey();
+    const vertex=entrySlot!==undefined?entryWash(entrySlot):pass==="lift"?shaftWash:pass==="garden"?gardenWash:pass==="furniture"?fabricWash:pass==="ceiling"?"vRoomP.w=.44;":"";
+    const indoor=paper||slab||roofCeiling||pass==="furniture";
+    mat.customProgramCacheKey=()=>key+"-room-bounce-v2-"+pass;
+    mat.onBeforeCompile=(shader,renderer)=>{
+      previous.call(mat,shader,renderer);
+      shader.uniforms.roomBounceGain=gain;
+      shader.vertexShader="varying vec4 vRoomP;\n"+shader.vertexShader.replace(
+        "#include <project_vertex>",`#include <project_vertex>
+          vRoomP=vec4((modelMatrix*vec4(transformed,1.)).xyz,objectNormal.y);
+          ${vertex}`);
+      shader.fragmentShader="varying vec4 vRoomP;\nuniform float roomBounceGain;\n"+shader.fragmentShader.replace(
+        "#include <opaque_fragment>",`
+          ${pass==="basin"?basinWash:`
+            ${paper?wallWash:slab?floorWash:"float spill = vRoomP.w;"}
+            ${slab?"if(vRoomP.w < -.8) outgoingLight += .17*(1.-roomBounceGain)*diffuseColor.rgb;":""}
+            outgoingLight += roomBounceGain * spill * diffuseColor.rgb * ${pass==="entry"
+              ? "vec3(1.,.604,.195)" // #ffcc7a in linear colour space
+              : pass==="garden" ? "vec3(1.,.76,.54)" : `vec3(1.,${silk.g.toFixed(4)},${silk.b.toFixed(4)})`};`}
+          #include <opaque_fragment>`);
+      if(indoor){
+        Object.assign(shader.uniforms,emission.uniforms);
+        shader.vertexShader=poolVertex+shader.vertexShader.replace("#include <project_vertex>",
+          "#include <project_vertex>\n vRoomGlow=localGlow((modelMatrix*vec4(transformed,1.)).xyz);");
+        shader.fragmentShader="varying vec3 vRoomGlow;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",
+          "outgoingLight+=vRoomGlow*diffuseColor.rgb;\n #include <opaque_fragment>");
+      }
+    };
+  });
+  const originalShade=lace?.emissiveIntensity;
+  return (phase:DayPhase)=>{
+    emission.setPhase(phase);
+    gain.value=phase==="night"?1:0;
+    if(lace && originalShade!==undefined)lace.emissiveIntensity=phase==="night" ? .79 : originalShade;
+  };
+}
