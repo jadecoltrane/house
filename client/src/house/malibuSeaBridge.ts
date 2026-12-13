@@ -3,32 +3,39 @@ import type { PaintBatch } from "./malibu";
 
 type P = [number, number, number];
 const { sin, cos, PI } = Math;
-const stone = 0xf4eadb, stoneShade = 0xe3d6c4, trim = 0xfffaf0, milk = 0xfffaf2;
-const roadAsphalt = 0xe8ded0;
+const stone = 0xf4eadb, stoneShade = 0xe3d6c4, trim = 0xfffaf0;
+const roadAsphalt = 0xe6dcd0, curbStone = 0xf7efe4, roofRose = 0xe2a8b8;
+const creamTimber = 0xfaf2e4;
+
+/** Two real parking bays in the NW coastal parking lot (west of the boardwalk). */
+export const PARKING_BAYS = [
+  { x: -12.15, y: 0.044, z: -7.20 }, // Bay 0: open west bay
+  { x: -10.80, y: 0.044, z: -6.20 }, // Bay 1: sheltered carport bay
+] as const;
 
 /**
  * Re-anchored coastal sea bridge:
- *  - t = 0 starts cleanly on DRY island land at (-7.35, 0.05, -13.30) (inside shore r = 16.45)
- *  - t = 1 lands cleanly on DRY far-shore hillside at (-24.0, 0.58, -77.5)
+ *  - t = 0 starts cleanly on DRY NW island land at (-10.80, 0.05, -11.20),
+ *    well WEST of the wooden boardwalk (which begins at x = -8.70).
+ *  - t = 1 flows naturally into the far-shore Mainland Coastal Highway at (-22.0, 0.56, -77.5).
  */
 export function bridgePoint(t: number, offset = 0, lift = 0): P {
-  const dz = 64.2;
-  const dx = -5.2 * PI * cos(PI * t) - 16.65;
+  const dz = 66.3;
+  const dx = -3.8 * PI * cos(PI * t) - 11.2;
   const k = offset / Math.hypot(dx, dz);
   return [
-    -7.35 - 5.2 * sin(PI * t) - 16.65 * t + k * dz,
-    0.05 + 0.53 * t + 1.52 * sin(PI * t) ** 1.45 + lift,
-    -13.30 - dz * t + k * dx,
+    -10.80 - 3.8 * sin(PI * t) - 11.2 * t + k * dz,
+    0.05 + 0.51 * t + 1.56 * sin(PI * t) ** 1.45 + lift,
+    -11.20 - dz * t + k * dx,
   ];
 }
 
-/** Smooth dry-land island approach connecting north-west courtyard road (-5.2, -7.6) to bridgehead (-7.35, -13.30). */
+/** Smooth driveway connecting the NW parking apron (-10.80, -7.80) to bridgehead (-10.80, -11.20). */
 function approachPoint(s: number, offset = 0, lift = 0): P {
-  // Cubic Hermite matching bridgePoint(0) position (-7.35, 0.05, -13.30) and tangent (-32.98, -64.2) scaled
-  const p0x = -5.20, p0z = -7.60;
-  const p1x = -7.35, p1z = -13.30;
-  const t0x = -1.60, t0z = -5.60;
-  const t1x = -2.85, t1z = -5.55;
+  const p0x = -10.80, p0z = -7.80;
+  const p1x = -10.80, p1z = -11.20;
+  const t0x = 0.0, t0z = -3.40;
+  const t1x = -1.25, t1z = -3.40;
   const s2 = s * s, s3 = s2 * s;
   const h00 = 2 * s3 - 3 * s2 + 1;
   const h10 = s3 - 2 * s2 + s;
@@ -41,62 +48,149 @@ function approachPoint(s: number, offset = 0, lift = 0): P {
   const dh01 = -6 * s2 + 6 * s;
   const dh11 = 3 * s2 - 2 * s;
   const dx = dh00 * p0x + dh10 * t0x + dh01 * p1x + dh11 * t1x;
-  const dz = -(dh00 * p0z + dh10 * t0z + dh01 * p1z + dh11 * t1z); // positive toward -z
+  const dz = -(dh00 * p0z + dh10 * t0z + dh01 * p1z + dh11 * t1z);
   const k = offset / Math.hypot(dx, dz);
-  return [x + k * dz, 0.04 + 0.01 * s + lift, z + k * dx];
+  return [x + k * dz, 0.044 + 0.006 * s + lift, z + k * dx];
 }
 
-/** Continuous road curve for vehicles: u in [0, 0.14] island approach, [0.14, 0.92] sea bridge, [0.92, 1] far-shore hill road. */
-export function coastalRoadPoint(u: number, offset = 0, lift = 0): P {
+/** Mainland coastal highway ramp: smoothly curves WEST from bridgePoint(1) along the far coast (z ≈ -79.4). */
+function mainlandRoadPoint(r: number, offset = 0, lift = 0): P {
+  if (r < 0.28) {
+    const u = r / 0.28;
+    const u2 = u * u, u3 = u2 * u;
+    const [p0x, p0y, p0z] = bridgePoint(1, 0, 0);
+    const p1x = -27.2, p1z = -79.4;
+    const t0x = -0.5, t0z = -5.6;
+    const t1x = -6.8, t1z = 0.0;
+    const x = (2 * u3 - 3 * u2 + 1) * p0x + (u3 - 2 * u2 + u) * t0x + (-2 * u3 + 3 * u2) * p1x + (u3 - u2) * t1x;
+    const z = (2 * u3 - 3 * u2 + 1) * p0z + (u3 - 2 * u2 + u) * t0z + (-2 * u3 + 3 * u2) * p1z + (u3 - u2) * t1z;
+    const dx = (6 * u2 - 6 * u) * p0x + (3 * u2 - 4 * u + 1) * t0x + (-6 * u2 + 6 * u) * p1x + (3 * u2 - 2 * u) * t1x;
+    const dz = (6 * u2 - 6 * u) * p0z + (3 * u2 - 4 * u + 1) * t0z + (-6 * u2 + 6 * u) * p1z + (3 * u2 - 2 * u) * t1z;
+    const len = Math.hypot(dx, dz) || 1;
+    return [x - offset * (dz / len), p0y + 0.04 * u + lift, z + offset * (dx / len)];
+  }
+  const v = (r - 0.28) / 0.72;
+  const x = -27.2 - 30.0 * v;
+  return [x, 0.60 + lift, -79.4 - offset];
+}
+
+/**
+ * Continuous road curve between a specific parking bay (u = 0) and the far mainland highway (u = 1):
+ *  - u in [0.00, 0.09]: smooth maneuver between Bay 0 or Bay 1 and the lot exit (-10.80, -8.50)
+ *  - u in [0.09, 0.14]: driveway apron to bridgehead (-10.80, -11.20)
+ *  - u in [0.14, 0.78]: arched sea bridge
+ *  - u in [0.78, 1.00]: sweeping far-shore Mainland Coastal Highway
+ */
+export function coastalBayRoadPoint(bay: 0 | 1, u: number, offset = 0, lift = 0): P {
   const clamped = Math.max(0, Math.min(1, u));
+  if (clamped < 0.09) {
+    const s = clamped / 0.09;
+    const s2 = s * s, s3 = s2 * s;
+    const b = PARKING_BAYS[bay];
+    const [ex, ey, ez] = approachPoint(0.24, offset, 0);
+    // Cubic Hermite: exits bay heading cleanly north (-z) and aligns seamlessly with approachPoint(0.24)
+    const t0x = 0, t0z = -2.1;
+    const t1x = bay === 0 ? 1.3 : 0.0, t1z = -2.2;
+    const h00 = 2 * s3 - 3 * s2 + 1;
+    const h10 = s3 - 2 * s2 + s;
+    const h01 = -2 * s3 + 3 * s2;
+    const h11 = s3 - s2;
+    const x = h00 * b.x + h10 * t0x + h01 * ex + h11 * t1x;
+    const z = h00 * b.z + h10 * t0z + h01 * ez + h11 * t1z;
+    return [x, b.y + (ey - b.y) * s + lift, z];
+  }
   if (clamped < 0.14) {
-    return approachPoint(clamped / 0.14, offset, lift);
+    const s = 0.24 + ((clamped - 0.09) / 0.05) * 0.76;
+    return approachPoint(s, offset, lift);
   }
-  if (clamped <= 0.92) {
-    return bridgePoint((clamped - 0.14) / 0.78, offset, lift);
+  if (clamped <= 0.78) {
+    return bridgePoint((clamped - 0.14) / 0.64, offset, lift);
   }
-  // Short uphill extension from bridgePoint(1) into the far coastal hillside tunnel
-  const r = (clamped - 0.92) / 0.08;
-  const [bx, by, bz] = bridgePoint(1, offset, lift);
-  return [bx - 0.95 * r, by + 0.24 * r, bz - 4.4 * r];
+  return mainlandRoadPoint((clamped - 0.78) / 0.22, offset, lift);
+}
+
+/** Legacy alias preserved for compatibility. */
+export function coastalRoadPoint(u: number, offset = 0, lift = 0): P {
+  return coastalBayRoadPoint(1, u, offset, lift);
+}
+
+/** Charming French Coastal Mini Parking Lot + Wooden Carport Pergola on dry NW land (-11.45, -7.35). */
+function addCoastalParkingLot(land: PaintBatch, night: PaintBatch) {
+  const cx = -11.45, cz = -7.35, y = 0.036;
+
+  // Paved cream-stone parking courtyard apron (3.85m wide × 4.25m deep)
+  land.box(cx, y - 0.014, cz, 3.85, 0.045, 4.25, roadAsphalt);
+  // Crisp low stone perimeter curbs (leaving the north driveway exit cleanly open)
+  land.box(cx - 1.94, y + 0.035, cz, 0.12, 0.09, 4.35, curbStone);
+  land.box(cx + 1.94, y + 0.035, cz + 0.15, 0.12, 0.09, 4.05, curbStone);
+  land.box(cx, y + 0.035, cz + 2.12, 3.95, 0.09, 0.12, curbStone);
+
+  // Subtle white painted parking-bay stripes & stone wheel stops for Bay 0 & Bay 1
+  for (const bx of [-12.78, -11.52, -10.12]) {
+    land.box(bx, y + 0.012, cz + 0.35, 0.06, 0.008, 2.35, trim);
+  }
+  // Bay 0 wheel stop & Bay 1 wheel stop
+  land.box(-12.15, y + 0.042, -6.42, 0.80, 0.065, 0.10, stoneShade);
+  land.box(-10.80, y + 0.042, -5.56, 0.80, 0.065, 0.10, stoneShade);
+
+  // Charming cream timber French Carport Pergola sheltering Bay 1 (-10.80, -6.20)
+  const px = -10.80, pz = -6.20, py = y;
+  const cw = 1.54, cd = 1.66, ch = 1.08;
+  for (const sx of [-cw / 2 + 0.08, cw / 2 - 0.08]) {
+    for (const sz of [-cd / 2 + 0.08, cd / 2 - 0.08]) {
+      land.tube([px + sx, py, pz + sz], [px + sx, py + ch, pz + sz], 0.046, 0.040, creamTimber, 6);
+      land.box(px + sx, py + 0.06, pz + sz, 0.13, 0.12, 0.13, stone);
+    }
+  }
+  land.box(px, py + ch + 0.04, pz, cw + 0.14, 0.08, cd + 0.14, creamTimber);
+  land.box(px, py + ch + 0.12, pz, cw + 0.04, 0.10, cd + 0.04, roofRose);
+  land.box(px, py + ch * 0.52, pz + cd / 2 - 0.04, cw - 0.12, ch * 0.92, 0.07, 0xeadfce);
+  night.ball(px, py + ch - 0.04, pz - 0.18, 0.055, 0.038, 0.055, 0xffe4aa, 0);
+
+  // Low coastal stone bollard lamps flanking the lot entrance (daytime-visible stone posts)
+  for (const [bx, bz] of [[-12.95, -9.28], [-9.78, -9.28]] as const) {
+    land.box(bx, y + 0.16, bz, 0.22, 0.32, 0.22, stone);
+    land.box(bx, y + 0.35, bz, 0.26, 0.06, 0.26, trim);
+    land.ball(bx, y + 0.44, bz, 0.075, 0.085, 0.075, 0xfff5dc, 0);
+    night.ball(bx, y + 0.44, bz, 0.082, 0.088, 0.082, 0xffe4aa, 0);
+  }
+  // Soft hydrangea planter beside the west curb
+  land.box(-13.15, y + 0.14, -7.35, 0.28, 0.26, 1.35, stone);
+  for (let i = -2; i <= 2; i++) {
+    land.ball(-13.15, y + 0.34, -7.35 + i * 0.25, 0.15, 0.13, 0.15, i % 2 === 0 ? 0x7aa874 : 0xe9b8c8, 0);
+  }
 }
 
 export function addSeaBridge(land: PaintBatch, night: PaintBatch) {
   const outer = 0.58, edge = 0.52;
 
-  // 1. Dry-land paved island approach road from NW garden edge into the bridgehead
-  const appSegs = 8;
+  // 1. NW Coastal Mini Parking Lot + Sheltered Carport + Approach Driveway (cleanly WEST of boardwalk)
+  addCoastalParkingLot(land, night);
+
+  const appSegs = 6;
   const apt = (i: number, x = 0, y = 0) => approachPoint(i / appSegs, x, y);
   for (let i = 0; i < appSegs; i++) {
     const n = i + 1;
     land.quad(apt(i, -outer), apt(i, outer), apt(n, outer), apt(n, -outer), roadAsphalt);
-    // Crisp low stone curbs along both sides of the dry-land road
     for (const side of [-1, 1]) {
       const a = side === 1 ? i : n, b = side === 1 ? n : i;
       land.quad(apt(a, side * outer, 0.04), apt(a, side * outer, -0.05), apt(b, side * outer, -0.05), apt(b, side * outer, 0.04), trim);
       land.quad(apt(a, side * (outer + 0.08), 0.04), apt(a, side * outer, 0.04), apt(b, side * outer, 0.04), apt(b, side * (outer + 0.08), 0.04), stone);
     }
-    if (i === 3) {
-      for (const side of [-1, 1]) {
-        const postBase = apt(i, side * (outer + 0.14), 0.02);
-        const postTop = apt(i, side * (outer + 0.14), 0.72);
-        land.tube(postBase, postTop, 0.036, 0.026, trim, 5, true);
-        night.geo(new T.OctahedronGeometry(0.085).translate(postTop[0], postTop[1] + 0.06, postTop[2]), 0xffe4aa);
-      }
-    }
   }
 
-  // 2. Main arched sea bridge spanning dry shore to dry far coast
+  // 2. Main arched sea bridge spanning dry NW shore to the Mainland Coastal Highway
   const segments = 46;
   const pt = (i: number, x = 0, y = 0) => bridgePoint(i / segments, x, y);
 
-  // Grounded stone bridgehead abutment at near dry shore (t = 0)
   const [ax, ay, az] = pt(0);
-  land.box(ax, ay - 0.02, az, 1.56, 0.24, 1.15, stoneShade, 0.44);
+  land.box(ax, ay - 0.02, az, 1.56, 0.24, 1.15, stoneShade, 0.34);
   for (const side of [-1, 1]) {
     const [px, py, pz] = pt(0, side * 0.68, 0);
-    land.box(px, py + 0.28, pz, 0.24, 0.56, 0.24, stone, 0.44);
-    night.geo(new T.OctahedronGeometry(0.105).translate(px, py + 0.64, pz), 0xffe2a8);
+    land.box(px, py + 0.28, pz, 0.25, 0.56, 0.25, stone, 0.34);
+    land.box(px, py + 0.59, pz, 0.29, 0.06, 0.29, trim, 0.34);
+    land.ball(px, py + 0.69, pz, 0.085, 0.095, 0.085, 0xfff4da, 0);
+    night.geo(new T.OctahedronGeometry(0.105).translate(px, py + 0.69, pz), 0xffe2a8);
   }
 
   for (let i = 0; i < segments; i++) {
@@ -109,13 +203,13 @@ export function addSeaBridge(land: PaintBatch, night: PaintBatch) {
       const rail = (j: number) => pt(j, side * edge, 0.40);
       land.tube(rail(i), rail(n), 0.034, 0.034, trim, 4, true);
       land.tube(pt(i, side * edge), rail(i), 0.024, 0.022, stone, 3, true);
-      if (i % 5 === 2 && i < segments - 1) {
-        const lamp = pt(i, side * edge, 0.48);
-        land.tube(rail(i), lamp, 0.046, 0.052, trim, 4, true);
-        night.geo(new T.OctahedronGeometry(0.092).translate(...lamp), 0xffe4aa);
+      if (i % 6 === 3 && i < segments - 2) {
+        const lamp = pt(i, side * edge, 0.50);
+        land.tube(rail(i), lamp, 0.042, 0.048, trim, 4, true);
+        land.ball(lamp[0], lamp[1] + 0.03, lamp[2], 0.058, 0.064, 0.058, 0xfff5dc, 0);
+        night.geo(new T.OctahedronGeometry(0.082).translate(lamp[0], lamp[1] + 0.03, lamp[2]), 0xffe4aa);
       }
     }
-    // Graceful French stone multi-arch piers with flared voussoir shoulders (skip first/last on dry land)
     if (i >= 3 && i <= segments - 3 && i % 5 === 3) {
       const [x, y, z] = pt(i);
       if (y <= 0.24) land.tube([x, -0.32, z], [x, y - 0.15, z], 0.17, 0.22, stoneShade, 6, true);
@@ -130,52 +224,67 @@ export function addSeaBridge(land: PaintBatch, night: PaintBatch) {
     land.tube(pt(segments, side * edge), pt(segments, side * edge, 0.40), 0.024, 0.022, stone, 3, true);
   }
 
-  // 3. Far-shore grounded stone abutment, hillside road continuation & coastal stone archway portal
+  // 3. Natural Far-Shore Coastal Road Continuation (no blocky houses — just a smooth coastal ribbon + subtle starry night pin-lights)
   const [fx, fy, fz] = pt(segments);
-  land.box(fx - 0.35, fy - 0.06, fz - 1.6, 1.56, 0.34, 3.6, stoneShade, 0.20);
-  land.box(fx - 0.35, fy + 0.12, fz - 1.6, 1.24, 0.08, 3.6, roadAsphalt, 0.20);
-  for (const side of [-1, 1]) {
-    const [px, py, pz] = pt(segments, side * 0.68, 0);
-    land.box(px, py + 0.30, pz, 0.26, 0.62, 0.26, stone, 0.20);
-    night.geo(new T.OctahedronGeometry(0.11).translate(px, py + 0.68, pz), 0xffe2a8);
-  }
-  // Coastal hillside tunnel portal so cars disappear naturally into the mainland coast
-  const portalX = fx - 0.72, portalY = fy + 0.18, portalZ = fz - 3.35;
-  land.box(portalX - 0.72, portalY + 0.48, portalZ, 0.32, 0.96, 0.56, stone, 0.20);
-  land.box(portalX + 0.72, portalY + 0.48, portalZ, 0.32, 0.96, 0.56, stone, 0.20);
-  land.box(portalX, portalY + 1.02, portalZ, 1.82, 0.28, 0.64, trim, 0.20);
-  land.box(portalX, portalY + 0.44, portalZ - 0.22, 1.12, 0.86, 0.16, 0x5c6d82, 0.20);
+  land.box(fx, fy - 0.04, fz - 1.15, 2.0, 0.30, 2.5, stoneShade);
+  const hwyY = 0.58;
+  const hwyZ = -79.4;
+  // Clean sweeping coastal highway ribbon extending gracefully along the far shoreline
+  land.box(fx - 2.0, fy + 0.01, -79.1, 6.8, 0.12, 2.8, roadAsphalt);
+  land.box(-28, hwyY - 0.20, hwyZ, 94, 0.40, 2.25, stoneShade);
+  land.box(-28, hwyY + 0.02, hwyZ, 94, 0.08, 1.85, roadAsphalt);
+  land.box(-28, hwyY + 0.07, hwyZ + 0.96, 94, 0.14, 0.14, trim);
 
-  // One small double-sided white sail and jib in the northwest bay.
-  const p = (u: number, y: number, v = 0): P => [-5.45 + u * 0.966 - v * 0.259, y, -39 + u * 0.259 + v * 0.966];
-  land.tube(p(-0.095, 0.03), p(-0.095, 2.13), 0.019, 0.011, milk, 4, true);
-  for (const side of [-1, 1]) {
-    const sail = [p(-0.095, side > 0 ? 2.07 : 1.74), p(-0.095, 0.235), p(side * 0.86, 0.28, 0.07)] as const;
-    land.tri(...sail, milk);
-    land.tri(sail[0], sail[2], sail[1], milk);
-    const q = (x: number, y: number, w: number) => p(side * x, y, side * w);
-    land.quad(q(-0.97, 0.098, 0.25), q(-0.78, -0.207, 0.14), q(0.78, -0.207, 0.14), q(0.97, 0.098, 0.25), milk);
-    land.quad(q(0.97, 0.098, 0.25), q(0.78, -0.207, 0.14), q(0.78, -0.207, -0.14), q(0.97, 0.098, -0.25), milk);
+  // Subtle distant starry coastal pin-lights ("星星点点") scattered naturally along the far mainland hills & shore at night
+  const starryShoreLights: readonly [number, number, number, number, number][] = [
+    [-62, 0.92, -80.4, 0.10, 0xffdca0],
+    [-55, 1.38, -83.2, 0.085, 0xf6c496],
+    [-51, 0.85, -79.8, 0.095, 0xffe6b8],
+    [-46, 1.18, -82.6, 0.08, 0xffd598],
+    [-42, 1.62, -85.0, 0.085, 0xffe2ad],
+    [-38, 0.86, -79.6, 0.09, 0xffdca0],
+    [-33, 1.32, -83.4, 0.08, 0xf7c592],
+    [-29, 0.94, -81.0, 0.09, 0xffe4b4],
+    [-24, 1.24, -82.8, 0.085, 0xffdca0],
+    [-18, 0.86, -79.8, 0.09, 0xffe6b8],
+    [-12, 1.44, -84.1, 0.08, 0xf5be8c],
+    [-7, 1.05, -81.8, 0.09, 0xffdca0],
+    [-1, 1.52, -84.6, 0.085, 0xffe4b2],
+    [5, 0.92, -80.4, 0.09, 0xffd69a],
+    [11, 1.28, -83.2, 0.08, 0xffe2ae],
+    [17, 1.02, -81.5, 0.085, 0xf7c390],
+  ];
+  for (const [lx, ly, lz, lr, col] of starryShoreLights) {
+    night.ball(lx, ly, lz, lr, lr * 0.72, lr, col, 0);
   }
-  land.quad(p(-0.97, 0.098, 0.25), p(0.97, 0.098, 0.25), p(0.97, 0.098, -0.25), p(-0.97, 0.098, -0.25), milk);
 }
 
-// Soft blue-grey silhouette at the landing. Only a low narrow strip of
-// coast, with submerged edges all round, in the existing ridge haze batch.
+/**
+ * Sweeping Mainland Continental Coastline & Multi-Layered Coastal Hills (x = -96 .. +52).
+ * Clean natural headland silhouette with zero blocky buildings.
+ */
 export function addLanding(earth: PaintBatch) {
   const profile = (x: number, d: number): P => {
-    const end = Math.max(0, 1 - ((x + 18) / 48) ** 2);
-    const z = -86.7 + 13 * end * d + 2.6 * sin(x * 0.22);
-    const h = 1.05 + 1.23 * Math.exp(-(((x + 32) / 8) ** 2))
-      + 0.95 * Math.exp(-(((x + 16) / 7) ** 2)) + 1.27 * Math.exp(-(((x - 1) / 10) ** 2));
-    return [x, -0.25 + h * end * (1 - d * d) ** 2, z];
+    const end = Math.max(0, 1 - ((x + 22) / 76) ** 2);
+    const z = -92.0 + 16.5 * end * d + 2.8 * sin(x * 0.14);
+    const h = 1.65
+      + 2.45 * Math.exp(-(((x + 56) / 14) ** 2))
+      + 1.95 * Math.exp(-(((x + 30) / 12) ** 2))
+      + 2.20 * Math.exp(-(((x + 6) / 13) ** 2))
+      + 2.65 * Math.exp(-(((x - 24) / 16) ** 2));
+    return [x, -0.25 + h * Math.pow(end, 0.65) * (1 - d * d) ** 1.6, z];
   };
-  const tint = ([, y]: P) => new T.Color(0x99c0d8).lerp(new T.Color(0xb7dbeb), Math.max(0, y * 0.46));
-  for (let i = 0; i < 27; i++) for (let j = 0; j < 5; j++) {
-    const x = -66 + 96 * i / 27, u = x + 96 / 27, v = 1 - j * 0.4, w = 1 - (j + 1) * 0.4;
-    const a = profile(x, v), b = profile(u, v), c = profile(u, w), d = profile(x, w);
-    if (i === 0) earth.tri(a, b, c, tint(a), tint(b), tint(c));
-    else if (i === 26) earth.tri(a, c, d, tint(a), tint(c), tint(d));
-    else earth.quad(a, b, c, d, tint(a), tint(b), tint(c), tint(d));
+  const tint = ([, y]: P) =>
+    new T.Color(0x90b9cf).lerp(new T.Color(0xaed0c6), Math.min(1, Math.max(0, y * 0.32)));
+  const cols = 38;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < 6; j++) {
+      const x = -96 + (148 * i) / cols, u = x + 148 / cols;
+      const v = 1 - j * (2 / 6), w = 1 - (j + 1) * (2 / 6);
+      const a = profile(x, v), b = profile(u, v), c = profile(u, w), d = profile(x, w);
+      if (i === 0) earth.tri(a, b, c, tint(a), tint(b), tint(c));
+      else if (i === cols - 1) earth.tri(a, c, d, tint(a), tint(c), tint(d));
+      else earth.quad(a, b, c, d, tint(a), tint(b), tint(c), tint(d));
+    }
   }
 }

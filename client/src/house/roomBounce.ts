@@ -86,6 +86,10 @@ export function bindRoomBounce(root:T.Group){
     lift:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>(),
     garden:new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>(),
   };
+  const hasAncestor=(o:T.Object3D,re:RegExp)=>{
+    for(let p=o.parent;p;p=p.parent) if(re.test(p.name)) return true;
+    return false;
+  };
   root.traverse(o=>{
     if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial) || o.material.transparent)return;
     let mat:T.MeshStandardMaterial=o.material;
@@ -96,16 +100,26 @@ export function bindRoomBounce(root:T.Group){
     const parent=o.parent?.name??"";
     // A single unbaked windowTrim mesh can remain in either batch. Keep
     // the mouldings and landing lit along with the vertex-colour parts.
-    const trim=mat.emissive.getHex()===0xfffdf8;
+    const trim=mat.emissive.getHex()===0xfffdf8 || mat.emissive.getHex()===0xffebd0;
+    const liftIvory=mat.emissive.getHex()===0xfff2dc || mat.emissive.getHex()===0xfff0d8;
     const entrySlot:number|undefined=o.name==="wall_batch" && (mat.vertexColors||trim) && mat.metalness<.1
       ? o.userData.wallRanges?.find((r:{name:string})=>r.name==="wall_1f_s_cutdecor")?.slot : undefined;
-    const pass=entrySlot!==undefined?"entry":mat.name==="manor_fountain_water"?"basin":paper?"paper":slab?"floors":roofCeiling?"ceiling":/^elevator_f[123]$/.test(parent)?"lift":
-      parent==="courtyard"?"garden":/^furn_[123]f$/.test(parent)?"furniture":null;
+    const pass=entrySlot!==undefined?"entry"
+      :mat.name==="manor_fountain_water"?"basin"
+      :paper?"paper"
+      :slab?"floors"
+      :roofCeiling?"ceiling"
+      :hasAncestor(o,/^(elevator_f[123]|paris_lift_car)$/)?"lift"
+      :parent==="courtyard"?"garden"
+      :hasAncestor(o,/^furn_[123]f$/)?"furniture"
+      :null;
     if(!pass)return;
     if(pass==="garden"||pass==="lift"||pass==="furniture"){
       const isGlowingLamp = mat.emissive.getHex()!==0 && mat.emissiveIntensity>0.22;
       if(pass==="furniture"){
         if(mat.metalness>0.55 || isGlowingLamp)return;
+      } else if(pass==="lift"){
+        if(mat.metalness>0.35 || (mat.emissive.getHex()!==0 && !liftIvory))return;
       } else {
         if(mat.metalness>.1 || (mat.emissive.getHex()!==0 && !(pass==="garden" && (mat.vertexColors||trim))))return;
       }
@@ -116,7 +130,7 @@ export function bindRoomBounce(root:T.Group){
       if(!variant){
         variant=mat.clone();
         const source=mat,copy=variant;
-        if(source.emissive.getHex()!==0)copy.onBeforeRender=()=>{copy.emissiveIntensity=source.emissiveIntensity;};
+        if(source.emissive.getHex()!==0)copy.onBeforeRender=()=>{copy.emissive.copy(source.emissive);copy.emissiveIntensity=source.emissiveIntensity;};
         variant.onBeforeCompile=mat.onBeforeCompile;
         variant.customProgramCacheKey=mat.customProgramCacheKey.bind(mat);
         local.set(mat,variant);

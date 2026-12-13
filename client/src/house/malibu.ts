@@ -13,8 +13,8 @@ import { addMalibuCabriolet } from "./malibuCabriolet";
 import { addLanding, addSeaBridge } from "./malibuSeaBridge";
 import { addMalibuPeninsula } from "./malibuPeninsula";
 import { installPoolCaustics } from "./poolCaustics";
-import { addShoreLightReflections, installNightWater } from "./malibuNightWater";
-import { addFarShoreLights, installFarLightsFog, installRidgeHaze, MALIBU_FAR_LIGHTS } from "./malibuRidgeHaze";
+import { installNightWater } from "./malibuNightWater";
+import { addFarShoreLights, installFarLightsFog, installRidgeHaze } from "./malibuRidgeHaze";
 import { addMalibuSceneryHills } from "./malibuSceneryHills";
 import { addMalibuWestDock } from "./malibuSceneryWestDock";
 import { addBayBoats } from "./malibuBayBoats";
@@ -329,12 +329,13 @@ export function buildMalibuNeighborhood():T.Group {
   earth.ball(fx+.357,.583,fz-.019,.031,.028,.031,0x574555);
   earth.ball(fx+.426,.626,fz-.068,.012,.012,.009,0x503647);
 
+  const TIFFANY=0x72d4cc, TIFFANY_SOFT=0x9de3dc;
   function lounger(x:number,z:number,a:number){
     const point=(u:number,y:number,v:number):P=>[x+u*cos(a)+v*sin(a),y,z+v*cos(a)-u*sin(a)];
     for(const [u,v] of [[-.26,-.49],[.26,-.49],[-.26,.46],[.26,.46]] as const)earth.tube(point(u,deck,v),point(u,.235,v),.030,.030,CREAM,5);
     earth.box(x,.218,z,.59,.064,1.28,CREAM,a);
     for(let i=0;i<7;i++){
-      const l=-.28+i*.08,r=l+.08,k=i%2?CREAM:PINK;
+      const l=-.28+i*.08,r=l+.08,k=i%2?CREAM:TIFFANY_SOFT;
       earth.quad(point(l,.259,-.69),point(l,.259,.19),point(r,.259,.19),point(r,.259,-.69),k);
       earth.quad(point(l,.259,.19),point(l,.51,.66),point(r,.51,.66),point(r,.259,.19),k);
       earth.quad(point(r,.259,.19),point(r,.51,.66),point(l,.51,.66),point(l,.259,.19),k);
@@ -355,7 +356,7 @@ export function buildMalibuNeighborhood():T.Group {
     earth.ball(...p(0,1.72,0),.048,.055,.048,0xd9b984);
     const n=8;
     for(let i=0;i<n;i++){
-      const t=i/n*tau,b=(i+1)/n*tau,shade=i%2?0xfff8ee:0xe3a8b8;
+      const t=i/n*tau,b=(i+1)/n*tau,shade=i%2?0xfffdf8:TIFFANY;
       earth.tri(p(0,1.69,0),p(.41,1.61,b),p(.41,1.61,t),shade);
       earth.quad(p(.41,1.61,t),p(.41,1.61,b),p(.86,1.47,b),p(.86,1.47,t),shade);
       earth.quad(p(.86,1.47,b),p(.86,1.47,t),p(.86,1.36,t),p(.86,1.36,b),shade);
@@ -367,39 +368,96 @@ export function buildMalibuNeighborhood():T.Group {
   parasol(8.84,7.12,.52,.16);parasol(13.14,7.16,-.4,-.14);
 
   function palm(x:number,z:number,h:number,azimuth:number,near:boolean){
-    // Ground each palm trunk with natural coastal pebble mounds & lush grass tufts.
-    earth.ball(x,.018,z,h*.095,.055,h*.095,0x8ea974,0);
+    // Natural coastal pebble & grass mound grounding the trunk base.
+    earth.ball(x,.018,z,h*.092,.052,h*.092,0x85a86e,0);
     for(let k=0;k<(near?6:3);k++){
-      const a=azimuth+k*tau/(near?6:3), rr=h*.075+(k%2)*.05;
-      earth.ball(x+cos(a)*rr,.035,z+sin(a)*rr,.085,.048,.075,k%2?0xe2d5c1:0x7ba46c,0);
+      const a=azimuth+k*tau/(near?6:3), rr=h*.072+(k%2)*.045;
+      earth.ball(x+cos(a)*rr,.034,z+sin(a)*rr,.080,.044,.072,k%2?0xe2d5c1:0x74a064,0);
     }
     const P=(u:number):P=>[x+cos(azimuth)*h*.104*u**1.38,.015+h*u,z+sin(azimuth)*h*.104*u**1.38];
-    const bands=near?8:3;
+    const bands=near?10:6;
+    const barkBase=new T.Color(0x9e7a5b), barkTop=new T.Color(0xc29e78);
     for(let i=0;i<bands;i++){
       const t=i/bands,u=(i+1)/bands;
-      earth.tube(P(t),P(u),h*(.043-.024*t),h*(.043-.024*u),i%2?0xb89370:0xc9a37b,near?7:4,true);
+      const bark=barkBase.clone().lerp(barkTop,t);
+      if(i%2===1)bark.offsetHSL(0,0,0.025);
+      earth.tube(P(t),P(u),h*(.043-.024*t),h*(.043-.024*u),bark,near?8:6,true);
     }
     const crown=P(1);
-    earth.ball(...crown,h*.079,h*.038,h*.069,0x85a964,0);
-    const greens=[0x5c9c6b,0x6da973,0x81b57b,0x639e6d,0x79b27e];
-    for(let i=0;i<(near?9:7);i++){
-      const a=azimuth+i*2.399,sz=h*(.34+(i%3)*.033),droop=(i%3)*.092;
-      const stem=(t:number):P=>[crown[0]+cos(a)*sz*t,crown[1]+h*(.144*sin(t*Math.PI)-droop*t*t+.018),crown[2]+sin(a)*sz*t];
-      const strip=(t:number,w:number,side=-1)=>{const p=stem(t);return [p[0]+sin(a)*sz*w*side,p[1]-.035*h*Math.abs(w),p[2]-cos(a)*sz*w*side] as P;};
-      for(let j=0;j<(near?7:3);j++){
-        const size=near?7:3,t=j/size,u=(j+1)/size;
-        const w=(k:number)=>Math.sin(k*Math.PI)**.78*.22;
-        const A=stem(t),B=stem(u);
+    // Lush crown heart + cluster of 3 tropical coconuts nestled beneath the fronds
+    earth.ball(crown[0],crown[1]-.02*h,crown[2],h*.058,h*.048,h*.058,0x5a8c4e,1);
+    for(let c=0;c<3;c++){
+      const ca=azimuth+c*tau/3+0.4;
+      earth.ball(crown[0]+cos(ca)*h*.042,crown[1]-h*.048,crown[2]+sin(ca)*h*.042,h*.030,h*.034,h*.030,0x8b6442,0);
+    }
+
+    // Smooth radial leaf gradient (rich deep emerald at crown -> sunlit tropical green at drooping tips — NO checkerboard!)
+    const leafRoot=new T.Color(0x3f7d4d);
+    const leafMid=new T.Color(0x5ca05f);
+    const leafTip=new T.Color(0x88c474);
+    const leafShade=new T.Color(0x346a42);
+    const frondCol=(t:number,lowerTier:boolean)=>{
+      const base=t<0.55?leafRoot.clone().lerp(leafMid,t/0.55):leafMid.clone().lerp(leafTip,(t-0.55)/0.45);
+      return lowerTier?base.lerp(leafShade,0.18):base;
+    };
+
+    // Two natural crown tiers: 7 graceful arching lower fronds + 5 uplifted inner fronds
+    const totalFronds=near?12:9;
+    const lowerCount=near?7:5;
+    for(let i=0;i<totalFronds;i++){
+      const lowerTier=i<lowerCount;
+      const tierIdx=lowerTier?i:i-lowerCount;
+      const tierN=lowerTier?lowerCount:totalFronds-lowerCount;
+      const a=azimuth+(tierIdx/tierN)*tau+(lowerTier?0:tau/(tierN*2))+((i%3)-1)*0.11;
+      const sz=h*(lowerTier?0.44+(i%2)*0.04:0.32+(i%2)*0.03);
+      const lift=h*(lowerTier?0.135:0.225);
+      const droop=h*(lowerTier?0.235+(i%2)*0.035:0.125);
+      const stem=(t:number):P=>[
+        crown[0]+cos(a)*sz*t,
+        crown[1]+lift*sin(t*Math.PI*0.85)-droop*t*t+0.015*h,
+        crown[2]+sin(a)*sz*t,
+      ];
+      // Visible slender arching rachis midrib
+      const segs=near?8:5;
+      for(let j=0;j<segs;j++){
+        const t0=j/segs, t1=(j+1)/segs;
+        const midA=stem(t0), midB=stem(t1);
+        earth.tube(midA,midB,h*(0.0085*(1-t0*0.7)),h*(0.0085*(1-t1*0.7)),0x6ca85e,4,true);
+        // Tapered V-folded feathered palm leaflets fanning out smoothly on both sides
+        const w0=Math.sin(Math.pow(t0,0.72)*Math.PI)*0.22*sz;
+        const w1=Math.sin(Math.pow(t1,0.72)*Math.PI)*0.22*sz;
+        const c0=frondCol(t0,lowerTier);
+        const c1=frondCol(t1,lowerTier);
+        const cTip=c1.clone().lerp(leafTip,0.22);
+        const px=sin(a), pz=-cos(a);
         for(const s of [-1,1]){
-          const C=strip(u,w(u),s),D=strip(t,w(t),s);
-          const c=greens[(i+j+(s===1?1:0))%greens.length]!;
-          if(j===0) s===1?earth.tri(A,B,C,c):earth.tri(B,A,C,c);
-          else if(j===size-1) s===1?earth.tri(A,B,D,c):earth.tri(B,A,D,c);
-          else if(s===1)earth.quad(A,B,C,D,c);else earth.quad(B,A,D,C,c);
-          if(near&&j>0&&j<size-1){
-            const E=strip(Math.min(1,u+.13),w((t+u)*.5)*1.45,s);
-            E[1]-=.014*h;
-            if(s===1)earth.tri(A,C,E,c);else earth.tri(C,A,E,c);
+          const drop0=w0*0.26, drop1=w1*0.30;
+          const out0:P=[midA[0]+px*w0*s,midA[1]-drop0,midA[2]+pz*w0*s];
+          const out1:P=[midB[0]+px*w1*s,midB[1]-drop1,midB[2]+pz*w1*s];
+          // Double-sided smooth blade section
+          if(j===0){
+            earth.tri(midA,midB,out1,c0,c1,cTip);
+            earth.tri(midA,out1,midB,c0,cTip,c1);
+          }else if(j===segs-1){
+            earth.tri(midA,midB,out0,c0,c1,cTip);
+            earth.tri(midA,out0,midB,c0,cTip,c1);
+          }else{
+            earth.quad(midA,midB,out1,out0,c0,c1,cTip,cTip);
+            earth.quad(midA,out0,out1,midB,c0,cTip,cTip,c1);
+          }
+          // Feathered sweeping palm leaflet spears along the outer edge (silhouetted palm fronds!)
+          if(j>=1 && j<segs-1){
+            const tm=(t0+t1)*0.55;
+            const spearBase=stem(tm);
+            const wm=Math.sin(Math.pow(tm,0.72)*Math.PI)*0.31*sz;
+            const tipShift=0.14*sz;
+            const spearTip:P=[
+              spearBase[0]+cos(a)*tipShift+px*wm*s,
+              spearBase[1]-wm*0.44-0.02*h,
+              spearBase[2]+sin(a)*tipShift+pz*wm*s,
+            ];
+            earth.tri(midA,out1,spearTip,c0,c1,cTip);
+            earth.tri(midA,spearTip,out1,c0,cTip,c1);
           }
         }
       }
@@ -417,8 +475,8 @@ export function buildMalibuNeighborhood():T.Group {
   ] as const;
   PALMS.forEach(([a,b,h,c,near])=>palm(a,b,h,c,near));
 
-  // Enrich the bare west lawn (x -13.8..-7.6, z -2.5..+6.8) with coastal pastel flower meadow,
-  // cream-linen hammock nook, and French gingham picnic blanket.
+  // Enrich the west lawn (x -13.8..-7.6, z -2.5..+6.8) with coastal pastel flower meadow
+  // and cream-linen hammock nook (daytime picnic blankets are phase-controlled in coastalLife.ts).
   {
     const meadowHues=[0xe9c2cc,0xfaf0e2,0xd8cae0,0xe6b4c3,0xf2e3c6] as const;
     const clusters:[number,number,number][]=[
@@ -455,55 +513,12 @@ export function buildMalibuNeighborhood():T.Group {
     }
     // Cream pillow tucked in the hammock
     earth.ball(...hp(-.52,.62,0),.16,.09,.22,PINK,0);
-    // French gingham picnic mat + woven basket at (-8.65, 4.15)
-    const px=-8.65, pz=4.15;
-    for(let r=0;r<4;r++)for(let c=0;c<4;c++){
-      const l=px-.64+c*.32, rr=l+.32, t=pz-.56+r*.28, b=t+.28;
-      const col=(r+c)%2===0?CREAM:0xecc8d2;
-      earth.quad([l,.038,t],[l,.038,b],[rr,.038,b],[rr,.038,t],col);
-    }
-    earth.box(px+.26,.16,pz-.16,.34,.22,.24,0xcfa87e,.22);
-    earth.box(px+.26,.28,pz-.16,.36,.04,.26,CREAM,.22);
-    earth.ball(px-.24,.095,pz+.18,.18,.045,.18,0xebd7b5,0); // sun hat brim
-    earth.ball(px-.24,.155,pz+.18,.095,.075,.095,0xebd7b5,0); // sun hat crown
   }
 
   addFenceBorders(earth);
-  // A single optional night-only opaque batch: decorative glow, not lights,
-  // shadows, transparent billboards or a second water renderer.
-  const WARM=0xffcca0, soft=0xee9b69;
+  // A single optional night-only opaque batch: grounded architectural lamps,
+  // warm villa windows, and distant coastal starry pin-lights (no floating water/palm blobs).
   const breath=new BreathingLights(night.p);
-  const marker=(x:number,z:number,scale=1)=>{
-    const y=.028,h=.123*scale;
-    night.geo(new T.CylinderGeometry(.024*scale,.042*scale,h,6).translate(x,y+h/2,z),0x805b59);
-    breath.mark(x*.139+z*.081,()=>night.geo(new T.OctahedronGeometry(1)
-      .scale(.038*scale,.024*scale,.039*scale).translate(x,y+h,z),WARM));
-  };
-  for(const [a,b,size] of [
-    [-.39,9.22,.87],[1.49,9.22,.87],
-    [3.67,11.58,.93],[6.28,11.58,.93],[8.61,11.58,.93],[9.88,8.47,.88],[11.31,8.47,.88],
-    [7.18,7.43,.67],[14.49,7.42,.67],[-5.18,12.25,.69],[-3.62,13.45,.76],
-    [-6.57,13.91,.76],[-6.58,15.2,.67],
-  ] as const)marker(a,b,size);
-
-  // A few selected palms carry tiny spiral lights rather than full bright
-  // trunks. Match trunk bend and taper exactly so lamps don't hover.
-  for(const [a,b,h,turn,,count,index] of PALMS){
-    for(let j=0;j<count;j++){
-      const u=.13+.72*j/(count-1),p=turn+j*1.725;
-      const cx=a+cos(turn)*h*.104*u**1.38,cz=b+sin(turn)*h*.104*u**1.38;
-      const r=h*(.043-.024*u)+.005,d=.023+.003*(j%3);
-      breath.mark(index*.38197+j*.018,()=>night.geo(new T.OctahedronGeometry(1).scale(d,.018,d)
-        .translate(cx+cos(p)*r,.015+h*u,cz+sin(p)*r),j%5===0?0xffe0ae:soft));
-    }
-  }
-  // Sparse water streaks indicate nearby shore/cabana warmth without probes.
-  for(let i=0;i<19;i++){
-    const a=.98+i*.123, r=malibuShore(a)+1.6+(i%7)*.54, x=r*cos(a),z=r*sin(a);
-    const y=waterY+.006,w=.12+(i%5)*.083,d=.016+(i%3)*.010;
-    const k=[0x457082,0x648297,0xbe977d,0x966c61,0x6ca5b0][i%5]!;
-    night.quad([x-w,y,z],[x-w*.65,y,z+d],[x+w,y,z+d*.35],[x+w*.46,y,z],k);
-  }
   // Share the three existing batches: no additional materials, dynamic lights
   // or independently drawn props for the village.
   addVillagePier(earth,water,night,malibuShore);
@@ -513,12 +528,10 @@ export function buildMalibuNeighborhood():T.Group {
   addSeaBridge(earth,night);
   const lightsStart=night.p.length;
   addFarShoreLights(night,ridgeHeight);
+  const lightsEnd=night.p.length;
   const wheelPropsStart=earth.p.length/3;
   addBayWheelPlaza(earth,night);
   const wheelPropsEnd=earth.p.length/3;
-  addShoreLightReflections(night,malibuShore,waterY,
-    MALIBU_FAR_LIGHTS.filter(([x,z])=>(z<-10 || x>0)&&ridgeHeight(x,z)>=-.025));
-  const lightsEnd=night.p.length;
   addMalibuSceneryHills(earth,night,ridgeHeight);
   addMalibuWestDock(earth,water,night,malibuShore);
   addBayBoats(earth,water,night,waterY);
