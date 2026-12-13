@@ -65,10 +65,6 @@ export function installGardenLights(root:T.Group,groups:GroupMap) {
   // Keep the gate centre and the paved approach entirely free of hardware.
   function stake(x:number,z:number,base:number){
     const h=.32,phase=x*.162+z*.087;
-    // Spread the four lawn lamps softly over the grass, retaining the
-    // narrower pools beside the outer fence. Same triangles and draw.
-    const lawn=base===.025;
-    breath.mark(phase,()=>pool([x,base+.006,z],lawn?.83:.46,lawn?.72:.43,lawn?.38:.41));
     lantern(x,base+h/2,z,.014,.024,h,0x906b48);
     lantern(x,base+h-.019,z,.056,.027,.037,gold);
     breath.mark(phase,()=>lantern(x,base+h+.045,z,.046,.042,.092,milk));
@@ -93,11 +89,6 @@ export function installGardenLights(root:T.Group,groups:GroupMap) {
       const localX = Math.cos(a) * half, py = 1.94 + Math.sin(a) * 0.56 - 0.03;
       const pt: Pt = alongZ ? [cx, py, cz - localX] : [cx + localX, py, cz];
       breath.mark(pt[0] * 0.3 + pt[2] * 0.3, () => bead(pt, i % 2 ? .024 : .019, i % 3 === 0 ? 0xffcc84 : milk));
-    }
-    for (const s of [-1, 1]) {
-      const px = alongZ ? cx : cx + s * (span / 2);
-      const pz = alongZ ? cz - s * (span / 2) : cz;
-      breath.mark(px * 0.25 + pz * 0.25, () => pool([px, .052, pz], .38, .38, .28));
     }
   };
   gateArcLights(LAYOUT.fence.x1, 2.375, 1.45, true);

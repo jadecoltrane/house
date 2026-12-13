@@ -53,25 +53,16 @@ function approachPoint(s: number, offset = 0, lift = 0): P {
   return [x + k * dz, 0.044 + 0.006 * s + lift, z + k * dx];
 }
 
-/** Mainland coastal highway ramp: smoothly curves WEST from bridgePoint(1) along the far coast (z ≈ -79.4). */
+/** Far-shore landing pass: curves gently north-west straight into the coastal hillside (no floating horizontal highway plank). */
 function mainlandRoadPoint(r: number, offset = 0, lift = 0): P {
-  if (r < 0.28) {
-    const u = r / 0.28;
-    const u2 = u * u, u3 = u2 * u;
-    const [p0x, p0y, p0z] = bridgePoint(1, 0, 0);
-    const p1x = -27.2, p1z = -79.4;
-    const t0x = -0.5, t0z = -5.6;
-    const t1x = -6.8, t1z = 0.0;
-    const x = (2 * u3 - 3 * u2 + 1) * p0x + (u3 - 2 * u2 + u) * t0x + (-2 * u3 + 3 * u2) * p1x + (u3 - u2) * t1x;
-    const z = (2 * u3 - 3 * u2 + 1) * p0z + (u3 - 2 * u2 + u) * t0z + (-2 * u3 + 3 * u2) * p1z + (u3 - u2) * t1z;
-    const dx = (6 * u2 - 6 * u) * p0x + (3 * u2 - 4 * u + 1) * t0x + (-6 * u2 + 6 * u) * p1x + (3 * u2 - 2 * u) * t1x;
-    const dz = (6 * u2 - 6 * u) * p0z + (3 * u2 - 4 * u + 1) * t0z + (-6 * u2 + 6 * u) * p1z + (3 * u2 - 2 * u) * t1z;
-    const len = Math.hypot(dx, dz) || 1;
-    return [x - offset * (dz / len), p0y + 0.04 * u + lift, z + offset * (dx / len)];
-  }
-  const v = (r - 0.28) / 0.72;
-  const x = -27.2 - 30.0 * v;
-  return [x, 0.60 + lift, -79.4 - offset];
+  const [p0x, p0y, p0z] = bridgePoint(1, 0, 0);
+  const dx = -2.4, dz = -9.6;
+  const len = Math.hypot(dx, dz) || 1;
+  return [
+    p0x + dx * r - offset * (dz / len),
+    p0y + 0.14 * r + lift,
+    p0z + dz * r + offset * (dx / len),
+  ];
 }
 
 /**
@@ -224,16 +215,14 @@ export function addSeaBridge(land: PaintBatch, night: PaintBatch) {
     land.tube(pt(segments, side * edge), pt(segments, side * edge, 0.40), 0.024, 0.022, stone, 3, true);
   }
 
-  // 3. Natural Far-Shore Coastal Road Continuation (no blocky houses — just a smooth coastal ribbon + subtle starry night pin-lights)
+  // 3. Natural Far-Shore Bridge Landing tucked cleanly into the coastal headland (no floating bar across the hills!)
   const [fx, fy, fz] = pt(segments);
-  land.box(fx, fy - 0.04, fz - 1.15, 2.0, 0.30, 2.5, stoneShade);
-  const hwyY = 0.58;
-  const hwyZ = -79.4;
-  // Clean sweeping coastal highway ribbon extending gracefully along the far shoreline
-  land.box(fx - 2.0, fy + 0.01, -79.1, 6.8, 0.12, 2.8, roadAsphalt);
-  land.box(-28, hwyY - 0.20, hwyZ, 94, 0.40, 2.25, stoneShade);
-  land.box(-28, hwyY + 0.02, hwyZ, 94, 0.08, 1.85, roadAsphalt);
-  land.box(-28, hwyY + 0.07, hwyZ + 0.96, 94, 0.14, 0.14, trim);
+  land.box(fx - 0.28, fy - 0.08, fz - 1.45, 1.85, 0.34, 3.1, stoneShade, 0.24);
+  land.box(fx - 0.28, fy + 0.04, fz - 1.45, 1.38, 0.08, 3.0, roadAsphalt, 0.24);
+  for (const side of [-1, 1]) {
+    land.ball(fx + side * 1.45, fy + 0.38, fz - 2.1, 0.95, 0.85, 0.95, side > 0 ? 0x7ca27a : 0x6f9874, 0);
+    land.ball(fx + side * 2.25, fy + 0.55, fz - 3.2, 1.15, 1.05, 1.10, 0x84aa80, 0);
+  }
 
   // Subtle distant starry coastal pin-lights ("星星点点") scattered naturally along the far mainland hills & shore at night
   const starryShoreLights: readonly [number, number, number, number, number][] = [

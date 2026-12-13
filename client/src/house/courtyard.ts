@@ -352,11 +352,11 @@ export function buildCourtyard(m: Materials, fullCollection = false): GroupMap {
         g.add(plant(i % 2 === 0 ? "rose" : "hydrangea", fx, 0.028, fz, 0.32, 0.26, 71 + i * 19,
           { leaf: m.leaf, tip: m.mintLeaf, bloom: i % 2 === 0 ? m.shutterPink : m.windowTrim }, 0.32));
       }
-      // Petite French cream wrought-iron bench facing the fountain
+      // Petite French cream wrought-iron bench tucked cleanly on the SE lawn rim facing the fountain (zero walkway blockage)
       const fb = new THREE.Group();
       fb.name = "fountain_french_bench";
-      fb.position.set(fp.cx + 1.08, 0.05, fp.cz - 0.96);
-      fb.rotation.y = -Math.PI * 0.72;
+      fb.position.set(fp.cx + 1.48, 0.04, fp.cz + 0.92);
+      fb.rotation.y = Math.PI * 0.68;
       fb.add(easedSlab(0.84, 0.34, 0.04, 0.05, 0.004, m.windowTrim, 0, 0.34, 0));
       fb.add(easedSlab(0.76, 0.28, 0.032, 0.04, 0.004, m.mintLeaf, 0, 0.376, 0.01));
       for (const sx of [-0.36, 0.36]) {

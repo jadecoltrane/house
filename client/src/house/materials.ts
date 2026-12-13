@@ -309,7 +309,7 @@ export function createMaterials(maxAniso = 8, sunlitLook = false, lowCostGlass =
   // ＋polygonOffset 推后 2 档防与外瓦共面；userData.noShadow 令合批时强制关投影、
   // 且不进顶点色桶（保留原材质，polygonOffset/FrontSide 合批后仍有效）。
   const roofInner = new THREE.MeshStandardMaterial({
-    color: 0xfff0dc, roughness: 0.95, side: THREE.FrontSide,
+    color: 0xffffff, roughness: 0.88, side: THREE.FrontSide,
     polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
   });
   roofInner.name = "villa_roof_inner";
@@ -429,8 +429,8 @@ export function applyPhaseToMaterials(m: Materials, phase: Phase) {
   // 室内地板与屋顶内衬保持克制自发光，由 roomBounce 提供柔和真实的室内暖光层次
   m.floor.emissive.setHex(phase === "morning" ? 0xffdfb8 : 0xffcf88);
   m.floor.emissiveIntensity = phase === "day" ? 0 : phase === "morning" ? 0.006 : phase === "dusk" ? 0.018 : 0.032;
-  m.roofInner.emissive.setHex(0xffdda8);
-  m.roofInner.emissiveIntensity = phase === "day" ? 0.004 : phase === "morning" ? 0.008 : phase === "dusk" ? 0.022 : 0.042;
+  m.roofInner.emissive.setHex(0xffffff);
+  m.roofInner.emissiveIntensity = phase === "day" ? 0.05 : phase === "morning" ? 0.06 : phase === "dusk" ? 0.07 : 0.11;
   m.halo.visible = !isBright;
   m.halo.opacity = isBright ? 0 : phase === "dusk" ? 0.24 : 0.30;
   m.gold.emissive.setHex(0xfff0f5);

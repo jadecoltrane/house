@@ -558,7 +558,7 @@ export function buildMalibuNeighborhood():T.Group {
   const poolEffect=installPoolCaustics(sea.material,MALIBU_POOL);
   sea.userData.poolCaustics={tick:poolEffect.tick,pool:MALIBU_POOL};
   const wheel=createBayWheel(new PaintBatch(),ridgeHeight);
-  const coastalLife=createCoastalLifeActors(ridgeHeight);
+  const coastalLife=createCoastalLifeActors(ridgeHeight,malibuShore);
   land.add(wheel,coastalLife);
   g.userData.setSeaPhase=(phase:Parameters<typeof setSea>[0])=>{
     setSea(phase);poolEffect.setPhase(phase);wheel.userData.setWheelPhase?.(phase);

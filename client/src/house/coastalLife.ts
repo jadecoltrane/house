@@ -24,7 +24,6 @@ const HAT = 0xf4dca8;
 /**
  * 静态海湾生活布景（固定设施）：合批进 Malibu 现有 earth / night batch（零额外 draw call）。
  * 包含海滩条纹遮阳伞、排球网架、鲜花小集市摊位、彩旗与夜景暖光串灯。
- * 所有户外游客、沙滩排球玩家与草坪野餐毯均移至动态时段组，实现「早晚游客稀少、夜晚无野餐无沙滩人群」。
  */
 export function addCoastalVillageLife(
   earth: PaintBatch,
@@ -33,7 +32,6 @@ export function addCoastalVillageLife(
 ): void {
   const buntingColors = [BERRY, BUTTER, SKY, MINT, CORAL, CREAM] as const;
 
-  // 1. 悬垂彩旗 + 夜景暖光串灯带（悬链线自然垂弧）
   const addFestoon = (a: P, b: P, count: number, sag: number, flags = true) => {
     for (let i = 0; i < count; i++) {
       const t0 = i / count;
@@ -58,12 +56,10 @@ export function addCoastalVillageLife(
     }
   };
 
-  // 广场彩旗串灯：冰淇淋亭 ↔ 复古咖啡餐车 ↔ 冲浪小屋
   const { ice, surf, truck } = SHOP_PLAZA;
   addFestoon([ice.x + 0.95, 1.56, ice.z - 0.55], [truck.x - 0.90, 1.52, truck.z + 0.20], 10, 0.24, true);
   addFestoon([truck.x + 1.05, 1.32, truck.z + 0.10], [surf.x - 0.92, 1.45, surf.z - 0.52], 14, 0.30, true);
 
-  // 栈桥灯柱间彩色海港小旗与串灯
   const { angle, landBack, deckY, half, extraHead, len } = MALIBU_VILLAGE_PIER;
   const pc = cos(angle), ps = sin(angle), pRoot = shore(angle) - landBack;
   const pierP = (u: number, v: number, y: number): P => [(pRoot + u) * pc - v * ps, y, (pRoot + u) * ps + v * pc];
@@ -81,7 +77,6 @@ export function addCoastalVillageLife(
     night.ball(...pierP(u, -w, deckY + 0.39), 0.032, 0.032, 0.032, WARM_BULB, 0);
   }
 
-  // 2. 阳光沙滩条纹遮阳伞与固定沙滩躺垫（分布在南湾、东湾和西湾）
   const addBeachUmbrella = (x: number, z: number, colorA: number, colorB: number, yaw: number, tilt = 0.14) => {
     const baseY = -0.02;
     const topX = x + Math.sin(yaw) * tilt * 1.1;
@@ -121,7 +116,7 @@ export function addCoastalVillageLife(
     addBeachUmbrella(ux, uz, cA, cB, yaw);
   }
 
-  // 3. 南湾沙滩排球网架（固定设施；排球与4位玩家仅在白天出现）
+  // 南湾沙滩排球网架
   {
     const vx = 7.1, vz = 16.4, vy = 0.0;
     earth.tube([vx - 1.15, vy, vz], [vx - 1.15, vy + 1.05, vz], 0.026, 0.024, CREAM, 6);
@@ -133,7 +128,7 @@ export function addCoastalVillageLife(
     }
   }
 
-  // 4. 东岸海滨鲜花＆法式甜点小集市固定摊位与露天圆桌（游客随昼夜增减）
+  // 东岸海滨鲜花＆法式甜点小集市固定摊位与露天圆桌
   {
     const mx = 15.6, mz = 6.2, my = 0.03;
     earth.box(mx, my + 0.28, mz, 1.48, 0.56, 0.62, CREAM, -0.32);
@@ -181,6 +176,8 @@ interface GullActor {
 
 interface SailboatActor {
   root: T.Group;
+  mastLamp: T.Mesh;
+  keepAtNight: boolean;
   cx: number;
   cz: number;
   rx: number;
@@ -209,11 +206,46 @@ interface RoadCarActor {
   activeStyleIdx: number;
 }
 
-interface ShuttleBoatActor {
+interface WalkerRig {
   root: T.Group;
-  curve: T.CatmullRomCurve3;
+  legL: T.Mesh;
+  legR: T.Mesh;
+  armL: T.Mesh;
+  armR: T.Mesh;
+  bodyGroup: T.Group;
+}
+
+interface LoopWaypoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly dwell: number;
+  readonly lookX?: number;
+  readonly lookZ?: number;
+}
+
+interface StrollerActor {
+  rig: WalkerRig;
+  waypoints: readonly LoopWaypoint[];
   speed: number;
-  phase: number;
+  timeOffset: number;
+  quietAllowed: boolean;
+}
+
+interface FerryGuestActor {
+  rig: WalkerRig;
+  sideOffset: number;
+  timeLag: number;
+}
+
+interface ShuttleFerryActor {
+  root: T.Group;
+  onboardGroup: T.Group;
+  curve: T.CatmullRomCurve3;
+  dockPos: T.Vector3;
+  dockYaw: number;
+  pierPath: readonly [number, number, number][];
+  guests: FerryGuestActor[];
 }
 
 interface KayakActor {
@@ -226,22 +258,52 @@ interface KayakActor {
   phase: number;
 }
 
+interface FloatSwimmerActor {
+  root: T.Group;
+  ripple: T.Mesh;
+  cx: number;
+  cz: number;
+  driftR: number;
+  phase: number;
+}
+
+interface LapSwimmerActor {
+  root: T.Group;
+  armL: T.Mesh;
+  armR: T.Mesh;
+  ripple: T.Mesh;
+  cx: number;
+  cz: number;
+  rx: number;
+  rz: number;
+  speed: number;
+  phase: number;
+}
+
 interface CoastalLifeState {
   gulls: GullActor[];
   boats: SailboatActor[];
   cars: RoadCarActor[];
-  shuttle: ShuttleBoatActor;
+  ferry: ShuttleFerryActor;
   kayaks: KayakActor[];
+  strollers: StrollerActor[];
+  floatSwimmers: FloatSwimmerActor[];
+  lapSwimmers: LapSwimmerActor[];
   beaconPivot?: T.Group;
+  phaseRef: { current: "morning" | "day" | "dusk" | "night" };
 }
 
 /**
  * 动态远景与分时段人气小组：
- *  - 白天：热闹沙滩排球、西坡野餐毯、海滨集市游客、皮划艇与远海单艘巡航帆船
- *  - 清晨/傍晚：静谧海湾，仅保留 4 位悠闲散步/咖啡座游客，无野餐与排球人群
- *  - 夜晚：海滩与野餐清场归零，只留温暖海湾灯光、带车灯的跨海小车、暖光夜航摆渡船与小范围灯塔微光
+ *  - 6 艘分散在各大开阔海域的动态巡航帆船（彼此与岛屿/码头/大桥零碰撞）
+ *  - 围绕别墅观光环线漫步、在甜品站与花市短暂停留的动态游客 + 码头登船出海再归岸循环的摆渡游客
+ *  - 白天浅滩游泳圈戏水与海滨游泳游客
+ *  - 停车场双车位交替接力车队（6 种马卡龙车色轮换）
  */
-export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => number): T.Group {
+export function createCoastalLifeActors(
+  ridgeHeight?: (x: number, z: number) => number,
+  shoreFn?: (a: number) => number,
+): T.Group {
   const root = new T.Group();
   root.name = "malibu_coastal_life_actors";
   root.userData.skipVillaPicking = true;
@@ -257,11 +319,17 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     });
   };
 
-  // Shared lightweight materials for dynamic visitors & coastal props
   const skinMat = new T.MeshLambertMaterial({ color: SKIN });
   const hatMat = new T.MeshLambertMaterial({ color: HAT });
   const creamMat = new T.MeshLambertMaterial({ color: CREAM });
   const berryMat = new T.MeshLambertMaterial({ color: BERRY });
+  const rippleMat = new T.MeshBasicMaterial({
+    color: 0xe6fffd,
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
   const matCache = new Map<number, T.MeshLambertMaterial>();
   const lambert = (hex: number) => {
     let m = matCache.get(hex);
@@ -272,8 +340,11 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     return m;
   };
 
-  // Lightweight visitor builder for phase-controlled outdoor crowds
-  const legGeo = new T.CylinderGeometry(0.036, 0.040, 0.30, 5);
+  // Shared visitor limb geometries (pivot at hip/shoulder for natural walking stride!)
+  const legGeo = new T.CylinderGeometry(0.035, 0.038, 0.28, 5);
+  legGeo.translate(0, -0.14, 0);
+  const armGeo = new T.CylinderGeometry(0.025, 0.027, 0.22, 5);
+  armGeo.translate(0, -0.11, 0);
   const bodyGeo = new T.CylinderGeometry(0.085, 0.145, 0.34, 8);
   const headGeo = new T.SphereGeometry(0.105, 8, 6);
   const hairGeo = new T.SphereGeometry(0.112, 8, 6);
@@ -281,53 +352,77 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
   const crownGeo = new T.CylinderGeometry(0.105, 0.115, 0.068, 10);
   const ribbonGeo = new T.CylinderGeometry(0.118, 0.118, 0.018, 10);
 
-  const addVisitorTo = (
+  const buildWalker = (outfit: number, hair: number, hasHat = false): WalkerRig => {
+    const g = new T.Group();
+    const legL = new T.Mesh(legGeo, skinMat);
+    legL.position.set(-0.048, 0.28, 0);
+    const legR = new T.Mesh(legGeo, skinMat);
+    legR.position.set(0.048, 0.28, 0);
+
+    const bodyGroup = new T.Group();
+    const body = new T.Mesh(bodyGeo, lambert(outfit));
+    body.position.y = 0.44;
+    const armL = new T.Mesh(armGeo, skinMat);
+    armL.position.set(-0.115, 0.56, 0);
+    const armR = new T.Mesh(armGeo, skinMat);
+    armR.position.set(0.115, 0.56, 0);
+    const head = new T.Mesh(headGeo, skinMat);
+    head.position.y = 0.71;
+    const hairMesh = new T.Mesh(hairGeo, lambert(hair));
+    hairMesh.scale.set(1, 0.86, 1);
+    hairMesh.position.set(0, 0.74, -0.02);
+    bodyGroup.add(body, armL, armR, head, hairMesh);
+    if (hasHat) {
+      const brim = new T.Mesh(brimGeo, hatMat);
+      brim.position.y = 0.795;
+      const crown = new T.Mesh(crownGeo, hatMat);
+      crown.position.y = 0.835;
+      const band = new T.Mesh(ribbonGeo, berryMat);
+      band.position.y = 0.812;
+      bodyGroup.add(brim, crown, band);
+    }
+    g.add(legL, legR, bodyGroup);
+    markNoPick(g);
+    return { root: g, legL, legR, armL, armR, bodyGroup };
+  };
+
+  const addSeatedVisitorTo = (
     parent: T.Group,
     x: number, y: number, z: number, yaw: number,
-    outfit: number, hair: number, hasHat = false, seated = false,
+    outfit: number, hair: number, hasHat = false,
   ) => {
     const g = new T.Group();
     g.position.set(x, y, z);
     g.rotation.y = yaw;
-    const legH = seated ? 0.16 : 0.30;
-    if (!seated) {
-      for (const sx of [-0.05, 0.05]) {
-        const leg = new T.Mesh(legGeo, skinMat);
-        leg.position.set(sx, 0.15, 0);
-        g.add(leg);
-      }
-    }
     const body = new T.Mesh(bodyGeo, lambert(outfit));
-    body.position.y = legH + 0.16;
-    const headY = legH + 0.43;
+    body.position.y = 0.32;
     const head = new T.Mesh(headGeo, skinMat);
-    head.position.y = headY;
+    head.position.y = 0.59;
     const hairMesh = new T.Mesh(hairGeo, lambert(hair));
     hairMesh.scale.set(1, 0.86, 1);
-    hairMesh.position.set(0, headY + 0.03, -0.02);
+    hairMesh.position.set(0, 0.62, -0.02);
     g.add(body, head, hairMesh);
     if (hasHat) {
       const brim = new T.Mesh(brimGeo, hatMat);
-      brim.position.y = headY + 0.085;
+      brim.position.y = 0.675;
       const crown = new T.Mesh(crownGeo, hatMat);
-      crown.position.y = headY + 0.125;
+      crown.position.y = 0.715;
       const band = new T.Mesh(ribbonGeo, berryMat);
-      band.position.y = headY + 0.102;
+      band.position.y = 0.692;
       g.add(brim, crown, band);
     }
     parent.add(g);
   };
 
-  // --- 0A. 白天专属热闹海滩/野餐/排球小组（仅正午 day 显示，早晚与夜晚自动收起） ---
+  // --- 0A. 白天专属野餐毯与露天咖啡座（静坐场景，夜晚收起） ---
   const dayPeakGroup = new T.Group();
   dayPeakGroup.name = "coastal_day_peak_life";
-  const { ice, surf, truck } = SHOP_PLAZA;
-  const { angle, deckY } = MALIBU_VILLAGE_PIER;
+  const { ice, truck } = SHOP_PLAZA;
+  const { angle, landBack, len: pierLen, deckY } = MALIBU_VILLAGE_PIER;
   const pc = cos(angle), ps = sin(angle);
-  const pRootApprox = 19.6;
-  const pierPos = (u: number, v: number, y: number): P => [(pRootApprox + u) * pc - v * ps, y, (pRootApprox + u) * ps + v * pc];
+  const pRoot = (shoreFn ? shoreFn(angle) : 21.66) - landBack;
+  const pierPos = (u: number, v: number, y: number): P => [(pRoot + u) * pc - v * ps, y, (pRoot + u) * ps + v * pc];
 
-  // 1) 西坡海景野餐毯 + 编织野餐篮 + 3 位好友 (仅白天出现，夜晚彻底消失！)
   {
     const px = -11.4, pz = 6.2, py = 0.04;
     const pic = new T.Group();
@@ -346,11 +441,10 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     fruit.position.set(-0.24, 0.06, 0.15);
     pic.add(matA, matB, matC, basket, fruit);
     dayPeakGroup.add(pic);
-    addVisitorTo(dayPeakGroup, px - 0.52, py + 0.04, pz - 0.22, 1.1, BERRY, 0x4a3532, true, true);
-    addVisitorTo(dayPeakGroup, px + 0.48, py + 0.04, pz + 0.18, -1.3, SKY, 0x6f4b3a, false, true);
-    addVisitorTo(dayPeakGroup, px - 0.08, py + 0.04, pz + 0.46, Math.PI, LAVENDER, 0x3c2e35, true, true);
+    addSeatedVisitorTo(dayPeakGroup, px - 0.52, py + 0.04, pz - 0.22, 1.1, BERRY, 0x4a3532, true);
+    addSeatedVisitorTo(dayPeakGroup, px + 0.48, py + 0.04, pz + 0.18, -1.3, SKY, 0x6f4b3a, false);
 
-    // 别墅西草坪法式格子野餐垫 + 野餐篮 + 遮阳草帽 (仅白天显示!)
+    // 别墅西草坪法式格子野餐垫（仅白天）
     const gx = -8.65, gz = 4.15;
     const ging = new T.Group();
     ging.position.set(gx, 0.036, gz);
@@ -371,50 +465,159 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     gHatTop.position.set(-0.24, 0.085, 0.18);
     ging.add(gBasket, gHatBrim, gHatTop);
     dayPeakGroup.add(ging);
-  }
 
-  // 2) 南湾沙滩排球玩家 + 排球 + 彩色沙滩球 (仅白天出现)
-  {
-    const vx = 7.1, vz = 16.4, vy = 0.0;
-    const ball = new T.Mesh(new T.SphereGeometry(0.11, 8, 6), lambert(BUTTER));
-    ball.position.set(vx + 0.14, vy + 1.38, vz - 0.10);
-    dayPeakGroup.add(ball);
-    addVisitorTo(dayPeakGroup, vx - 0.55, vy, vz - 0.85, 0.1, SKY, 0x3b2f38, false);
-    addVisitorTo(dayPeakGroup, vx + 0.58, vy, vz - 0.72, -0.2, BERRY, 0x6f4b3a, false);
-    addVisitorTo(dayPeakGroup, vx - 0.42, vy, vz + 0.82, Math.PI - 0.15, MINT, 0x4d3534, false);
-    addVisitorTo(dayPeakGroup, vx + 0.52, vy, vz + 0.78, Math.PI + 0.25, CORAL, 0x7c563a, true);
-
+    // 沙滩球点缀
     for (const [bx, bz, col] of [[2.8, 17.4, BERRY], [-10.8, 13.0, SKY], [11.8, 15.2, BUTTER]] as const) {
       const sb = new T.Mesh(new T.SphereGeometry(0.155, 8, 6), lambert(col));
       sb.position.set(bx, 0.15, bz);
       dayPeakGroup.add(sb);
     }
+
+    // 露天咖啡圆桌小憩的两位客人（白天）
+    addSeatedVisitorTo(dayPeakGroup, 15.6 + 1.35 - 0.36, 0.17, 6.2 + 1.25 + 0.18, 0.9, LAVENDER, 0x4f3834, true);
+    addSeatedVisitorTo(dayPeakGroup, 15.6 + 1.35 + 0.36, 0.17, 6.2 + 1.25 - 0.14, -1.1, MINT, 0x3b2f38, false);
   }
-
-  // 3) 白天高峰期广场＆沙滩＆花市游客
-  addVisitorTo(dayPeakGroup, ice.x + 0.15, 0.05, ice.z - 1.38, -0.3, SKY, 0x3b2f38, false);
-  addVisitorTo(dayPeakGroup, truck.x - 0.52, 0.05, truck.z - 1.15, 0.1, MINT, 0x463532, false);
-  addVisitorTo(dayPeakGroup, surf.x + 0.20, 0.05, surf.z - 1.25, 0.25, CORAL, 0x3f3234, false);
-  addVisitorTo(dayPeakGroup, surf.x + 1.05, 0.05, surf.z - 1.35, -0.4, SKY, 0x7c563a, true);
-  addVisitorTo(dayPeakGroup, 1.9, 0.02, 16.9, -0.6, CORAL, 0x4c3733, true);
-  addVisitorTo(dayPeakGroup, -9.7, 0.02, 13.7, 0.8, MINT, 0x3c2e35, false);
-  addVisitorTo(dayPeakGroup, 15.6, 0.03, 6.2 - 0.48, 0.2, MINT, 0x5d4137, true);
-  addVisitorTo(dayPeakGroup, 15.6 + 1.35 - 0.36, 0.17, 6.2 + 1.25 + 0.18, 0.9, LAVENDER, 0x4f3834, true, true);
-  addVisitorTo(dayPeakGroup, 15.6 + 1.35 + 0.36, 0.17, 6.2 + 1.25 - 0.14, -1.1, MINT, 0x3b2f38, false, true);
-
   markNoPick(dayPeakGroup);
   root.add(dayPeakGroup);
 
-  // --- 0B. 清晨/傍晚少量静谧游客（仅 4 人；夜晚完全隐藏！） ---
-  const quietVisitorsGroup = new T.Group();
-  quietVisitorsGroup.name = "coastal_quiet_hour_visitors";
-  addVisitorTo(quietVisitorsGroup, ice.x - 0.55, 0.05, ice.z - 1.25, 0.2, BERRY, 0x5d4137, true);
-  const pEnd = pierPos(6.1, -0.25, deckY);
-  addVisitorTo(quietVisitorsGroup, pEnd[0], pEnd[1], pEnd[2], angle, BERRY, 0x4f3834, true);
-  addVisitorTo(quietVisitorsGroup, 15.6 - 1.55 - 0.36, 0.17, 6.2 + 1.10 + 0.18, 0.9, SKY, 0x4f3834, false, true);
-  addVisitorTo(quietVisitorsGroup, 15.6 - 1.55 + 0.36, 0.17, 6.2 + 1.10 - 0.14, -1.1, BUTTER, 0x3b2f38, false, true);
-  markNoPick(quietVisitorsGroup);
-  root.add(quietVisitorsGroup);
+  // --- 0B. 围绕别墅环岛漫步的动态游客（会在甜品站、花市与海景台自然停留再出发） ---
+  const scenicVillaLoop: readonly LoopWaypoint[] = [
+    { x: 5.8, y: 0.04, z: 12.6, dwell: 0 },
+    { x: ice.x - 0.25, y: 0.05, z: ice.z - 1.35, dwell: 4.5, lookX: ice.x, lookZ: ice.z },           // 冰淇淋甜品站停留
+    { x: truck.x - 0.25, y: 0.05, z: truck.z - 1.22, dwell: 3.0, lookX: truck.x, lookZ: truck.z },   // 复古咖啡餐车停留
+    { x: 14.3, y: 0.04, z: 6.0, dwell: 4.0, lookX: 15.6, lookZ: 6.2 },                               // 鲜花甜点小集市停留
+    { x: 16.4, y: 0.04, z: -1.4, dwell: 0 },
+    { x: 11.4, y: 0.04, z: -10.2, dwell: 0 },
+    { x: 2.2, y: 0.04, z: -10.8, dwell: 0 },
+    { x: -4.2, y: 0.04, z: -10.2, dwell: 0 },
+    { x: -7.9, y: 0.04, z: -2.4, dwell: 0 },
+    { x: -8.1, y: 0.04, z: 8.6, dwell: 0 },
+    { x: -2.2, y: 0.04, z: 13.8, dwell: 2.8, lookX: -2.2, lookZ: 20.0 },                             // 南湾海景停留
+  ];
+
+  const beachLoop: readonly LoopWaypoint[] = [
+    { x: 2.0, y: 0.02, z: 16.4, dwell: 0 },
+    { x: 8.8, y: 0.02, z: 15.1, dwell: 2.6, lookX: 10.0, lookZ: 21.0 },
+    { x: 14.2, y: 0.03, z: 12.0, dwell: 0 },
+    { x: 16.8, y: 0.03, z: 6.8, dwell: 3.4, lookX: 15.6, lookZ: 6.2 },
+    { x: 17.2, y: 0.02, z: 0.2, dwell: 0 },
+    { x: 14.6, y: 0.04, z: 8.2, dwell: 0 },
+    { x: 8.4, y: 0.04, z: 12.6, dwell: 0 },
+    { x: -4.6, y: 0.02, z: 14.8, dwell: 2.2, lookX: -4.6, lookZ: 20.0 },
+    { x: -11.4, y: 0.02, z: 11.6, dwell: 0 },
+    { x: -6.8, y: 0.04, z: 12.6, dwell: 0 },
+  ];
+
+  const strollerConfigs: readonly {
+    outfit: number; hair: number; hasHat: boolean;
+    waypoints: readonly LoopWaypoint[]; speed: number; timeOffset: number; quietAllowed: boolean;
+  }[] = [
+    { outfit: BERRY, hair: 0x5d4137, hasHat: true, waypoints: scenicVillaLoop, speed: 1.05, timeOffset: 2.0, quietAllowed: true },
+    { outfit: SKY, hair: 0x3b2f38, hasHat: false, waypoints: scenicVillaLoop, speed: 0.96, timeOffset: 24.0, quietAllowed: true },
+    { outfit: MINT, hair: 0x463532, hasHat: false, waypoints: scenicVillaLoop, speed: 1.02, timeOffset: 46.0, quietAllowed: false },
+    { outfit: BUTTER, hair: 0x6f4b3a, hasHat: true, waypoints: scenicVillaLoop, speed: 0.92, timeOffset: 68.0, quietAllowed: false },
+    { outfit: CORAL, hair: 0x3f3234, hasHat: true, waypoints: beachLoop, speed: 0.94, timeOffset: 8.0, quietAllowed: true },
+    { outfit: LAVENDER, hair: 0x4c3733, hasHat: false, waypoints: beachLoop, speed: 1.00, timeOffset: 38.0, quietAllowed: false },
+  ];
+
+  const strollers: StrollerActor[] = [];
+  for (const cfg of strollerConfigs) {
+    const rig = buildWalker(cfg.outfit, cfg.hair, cfg.hasHat);
+    root.add(rig.root);
+    strollers.push({
+      rig,
+      waypoints: cfg.waypoints,
+      speed: cfg.speed,
+      timeOffset: cfg.timeOffset,
+      quietAllowed: cfg.quietAllowed,
+    });
+  }
+
+  // --- 0C. 海边浅滩游泳圈戏水 & 自由泳游客（白天开放，早晚与夜晚收起） ---
+  const swimmersGroup = new T.Group();
+  swimmersGroup.name = "coastal_beach_swimmers";
+  const ringGeo = new T.TorusGeometry(0.28, 0.088, 10, 18);
+  ringGeo.rotateX(Math.PI / 2);
+  const rippleGeo = new T.RingGeometry(0.32, 0.42, 18);
+  rippleGeo.rotateX(-Math.PI / 2);
+
+  const floatSwimmers: FloatSwimmerActor[] = [];
+  const floatSpecs: readonly { cx: number; cz: number; ringHex: number; suitHex: number; hairHex: number; hasHat: boolean; driftR: number; phase: number }[] = [
+    { cx: -1.8, cz: 21.8, ringHex: BERRY, suitHex: CREAM, hairHex: 0x563932, hasHat: true, driftR: 0.48, phase: 0.3 },
+    { cx: 3.6, cz: 21.3, ringHex: MINT, suitHex: BUTTER, hairHex: 0x3a2d36, hasHat: false, driftR: 0.55, phase: 1.8 },
+    { cx: 9.2, cz: 20.4, ringHex: BUTTER, suitHex: SKY, hairHex: 0x6c4836, hasHat: true, driftR: 0.46, phase: 3.4 },
+    { cx: -13.6, cz: 16.4, ringHex: SKY, suitHex: CORAL, hairHex: 0x453132, hasHat: false, driftR: 0.52, phase: 4.9 },
+  ];
+
+  for (const fs of floatSpecs) {
+    const g = new T.Group();
+    const ring = new T.Mesh(ringGeo, lambert(fs.ringHex));
+    ring.position.y = 0.05;
+    // Cute pastel stripe patches around the swim ring
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI * 0.5;
+      const patch = new T.Mesh(new T.SphereGeometry(0.095, 7, 6), creamMat);
+      patch.scale.set(0.65, 0.92, 0.65);
+      patch.position.set(cos(a) * 0.28, 0.05, sin(a) * 0.28);
+      g.add(patch);
+    }
+    const torso = new T.Mesh(new T.CylinderGeometry(0.08, 0.11, 0.20, 8), lambert(fs.suitHex));
+    torso.position.y = 0.12;
+    const head = new T.Mesh(headGeo, skinMat);
+    head.position.y = 0.29;
+    const hair = new T.Mesh(hairGeo, lambert(fs.hairHex));
+    hair.scale.set(1, 0.85, 1);
+    hair.position.set(0, 0.32, -0.02);
+    g.add(ring, torso, head, hair);
+    if (fs.hasHat) {
+      const brim = new T.Mesh(brimGeo, hatMat);
+      brim.position.y = 0.375;
+      const crown = new T.Mesh(crownGeo, hatMat);
+      crown.position.y = 0.41;
+      g.add(brim, crown);
+    }
+    const ripple = new T.Mesh(rippleGeo, rippleMat);
+    ripple.position.y = 0.015;
+    g.add(ripple);
+    markNoPick(g);
+    swimmersGroup.add(g);
+    floatSwimmers.push({ root: g, ripple, cx: fs.cx, cz: fs.cz, driftR: fs.driftR, phase: fs.phase });
+  }
+
+  const lapSwimmers: LapSwimmerActor[] = [];
+  const lapSpecs: readonly { cx: number; cz: number; rx: number; rz: number; speed: number; phase: number; suitHex: number; capHex: number }[] = [
+    { cx: 1.0, cz: 22.8, rx: 2.0, rz: 0.85, speed: 0.28, phase: 0.6, suitHex: CORAL, capHex: CREAM },
+    { cx: 15.8, cz: 17.8, rx: 1.5, rz: 1.25, speed: 0.25, phase: 2.7, suitHex: SKY, capHex: BERRY },
+  ];
+  for (const ls of lapSpecs) {
+    const g = new T.Group();
+    // Reclined swimming torso along +Z
+    const torso = new T.Mesh(new T.CapsuleGeometry(0.082, 0.26, 4, 8), lambert(ls.suitHex));
+    torso.rotation.x = Math.PI / 2;
+    torso.position.set(0, 0.03, -0.05);
+    const head = new T.Mesh(headGeo, skinMat);
+    head.position.set(0, 0.11, 0.18);
+    const cap = new T.Mesh(hairGeo, lambert(ls.capHex));
+    cap.scale.set(1.02, 0.72, 1.02);
+    cap.position.set(0, 0.145, 0.17);
+    const sArmGeo = new T.CylinderGeometry(0.025, 0.028, 0.24, 5);
+    sArmGeo.translate(0, 0, 0.11);
+    const armL = new T.Mesh(sArmGeo, skinMat);
+    armL.position.set(-0.11, 0.07, 0.06);
+    const armR = new T.Mesh(sArmGeo, skinMat);
+    armR.position.set(0.11, 0.07, 0.06);
+    const ripple = new T.Mesh(rippleGeo, rippleMat);
+    ripple.scale.set(0.95, 1, 1.35);
+    ripple.position.set(0, 0.014, -0.05);
+    g.add(torso, head, cap, armL, armR, ripple);
+    markNoPick(g);
+    swimmersGroup.add(g);
+    lapSwimmers.push({
+      root: g, armL, armR, ripple,
+      cx: ls.cx, cz: ls.cz, rx: ls.rx, rz: ls.rz, speed: ls.speed, phase: ls.phase,
+    });
+  }
+  root.add(swimmersGroup);
 
   // --- 1. 盘旋振翅海鸥（夜晚归巢隐藏） ---
   const gullWhite = new T.MeshBasicMaterial({ color: 0xffffff });
@@ -442,21 +645,32 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     markNoPick(g);
     root.add(g);
     gulls.push({
-      root: g,
-      wingL,
-      wingR,
+      root: g, wingL, wingR,
       cx, cz, rx, rz, baseY, speed, phase,
       flapSpeed: 4.8 + (idx % 3) * 0.7,
     });
   }
 
-  // --- 2. 仅保留 1 艘远海东航道悠闲巡航的马卡龙帆船（完全避开主岛、东山丘、码头与灯塔岬角，夜晚返港） ---
+  // --- 2. 6 艘分散在六大开阔海域的动态马卡龙帆船（全部能动，分区巡航、彼此与地形零碰撞） ---
+  const mastLampMat = new T.MeshBasicMaterial({ color: 0xffe8b0 });
   const boatConfigs: readonly {
     cx: number; cz: number; rx: number; rz: number;
     speed: number; phase: number; dir: number;
     hull: number; sailA: number; sailB: number; scale: number;
+    keepAtNight: boolean;
   }[] = [
-    { cx: 34.5, cz: -6.0, rx: 4.5, rz: 14.0, speed: 0.030, phase: 1.1, dir: -1, hull: CREAM, sailA: 0x8cd4f0, sailB: 0xfffaf2, scale: 0.96 },
+    // 1) 东侧开阔航道 (x 30..39, z -19..+7)
+    { cx: 34.5, cz: -6.0, rx: 4.5, rz: 13.0, speed: 0.036, phase: 0.4, dir: -1, hull: CREAM, sailA: 0x8cd4f0, sailB: 0xfffaf2, scale: 0.96, keepAtNight: true },
+    // 2) 东南外海 (x 32.2..41.8, z 18..32)
+    { cx: 37.0, cz: 25.0, rx: 4.8, rz: 7.0, speed: 0.038, phase: 1.9, dir: 1, hull: CREAM, sailA: 0xf4a8c0, sailB: 0xfff9f2, scale: 0.92, keepAtNight: false },
+    // 3) 远南外海 (x -16.5..+8.5, z 42.1..48.9)
+    { cx: -4.0, cz: 45.5, rx: 12.5, rz: 3.4, speed: 0.032, phase: 3.1, dir: -1, hull: CREAM, sailA: 0x8fd6be, sailB: 0xfffaf0, scale: 0.96, keepAtNight: true },
+    // 4) 西南开阔湾 (x -39..-28, z 22.2..33.8)
+    { cx: -33.5, cz: 28.0, rx: 5.5, rz: 5.8, speed: 0.035, phase: 4.6, dir: 1, hull: CREAM, sailA: 0xf9d888, sailB: 0xfffaf2, scale: 0.92, keepAtNight: false },
+    // 5) 西偏南外海 (x -50.8..-41.2, z -1..+16)
+    { cx: -46.0, cz: 7.5, rx: 4.8, rz: 8.5, speed: 0.033, phase: 2.3, dir: -1, hull: CREAM, sailA: 0xc5b2e8, sailB: 0xfffaf4, scale: 0.90, keepAtNight: false },
+    // 6) 东北开阔内湾 (x -4.8..+10.8, z -45.7..-31.3)
+    { cx: 3.0, cz: -38.5, rx: 7.8, rz: 7.2, speed: 0.034, phase: 5.2, dir: 1, hull: CREAM, sailA: 0xf6b296, sailB: 0xfffaf0, scale: 0.92, keepAtNight: false },
   ];
 
   const boats: SailboatActor[] = [];
@@ -479,6 +693,9 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     stripe.position.set(0, 0.12, 0);
     const mast = new T.Mesh(new T.CylinderGeometry(0.018, 0.026, 1.85, 6), mastMat);
     mast.position.set(0, 1.0, 0.08);
+    const mastLamp = new T.Mesh(new T.SphereGeometry(0.042, 6, 5), mastLampMat);
+    mastLamp.position.set(0, 1.94, 0.08);
+    mastLamp.visible = false;
 
     const mainShape = new T.Shape();
     mainShape.moveTo(0, 0.28);
@@ -505,17 +722,19 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     wake.rotation.x = -Math.PI / 2;
     wake.position.set(0, 0.015, -1.35);
 
-    boat.add(hull, bow, stripe, mast, mainSail, jibSail, wake);
+    boat.add(hull, bow, stripe, mast, mastLamp, mainSail, jibSail, wake);
     markNoPick(boat);
     root.add(boat);
     boats.push({
       root: boat,
+      mastLamp,
+      keepAtNight: cfg.keepAtNight,
       cx: cfg.cx, cz: cfg.cz, rx: cfg.rx, rz: cfg.rz,
       speed: cfg.speed, phase: cfg.phase, dir: cfg.dir,
     });
   }
 
-  // --- 3. 停车场交替接力车队：始终有 1 辆车先停在车位里 → 对岸驶来新车入位 → 原车倒出车位跨海离去，6 种马卡龙车色轮换 ---
+  // --- 3. 停车场交替接力车队（始终有 1 辆车先停在车位里，对岸开来新车入位后原车出发，6 种马卡龙车色轮换） ---
   const wheelMat = new T.MeshLambertMaterial({ color: 0x3b3540 });
   const glassMat = new T.MeshLambertMaterial({ color: 0xd8f1fb });
   const headLightMat = new T.MeshBasicMaterial({ color: 0xfff3c4 });
@@ -585,23 +804,22 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     };
   };
 
-  // Disjoint pastel fleet rotations across Bay 0 and Bay 1 so two simultaneous cars never repeat colors
   const bay0Fleet: readonly CarStyle[] = [
-    { body: 0x9ad8cc, trim: CREAM, outfit: BERRY, convertible: false },  // 薄荷奶绿轿跑
-    { body: 0x8ccbe6, trim: CREAM, outfit: BUTTER, convertible: true },  // 天空蓝敞篷
-    { body: 0xc7b2e6, trim: CREAM, outfit: CORAL, convertible: false },  // 柔和丁香紫轿跑
+    { body: 0x9ad8cc, trim: CREAM, outfit: BERRY, convertible: false },
+    { body: 0x8ccbe6, trim: CREAM, outfit: BUTTER, convertible: true },
+    { body: 0xc7b2e6, trim: CREAM, outfit: CORAL, convertible: false },
   ];
   const bay1Fleet: readonly CarStyle[] = [
-    { body: 0xf4a8c0, trim: CREAM, outfit: BUTTER, convertible: true },  // 樱花粉敞篷
-    { body: 0xf9dd8e, trim: CREAM, outfit: BERRY, convertible: false },  // 奶油柠檬黄轿跑
-    { body: 0xf5b89e, trim: CREAM, outfit: SKY, convertible: true },     // 蜜桃珊瑚敞篷
+    { body: 0xf4a8c0, trim: CREAM, outfit: BUTTER, convertible: true },
+    { body: 0xf9dd8e, trim: CREAM, outfit: BERRY, convertible: false },
+    { body: 0xf5b89e, trim: CREAM, outfit: SKY, convertible: true },
   ];
   const cars: RoadCarActor[] = [
     buildRelayCar(0, bay0Fleet),
     buildRelayCar(1, bay1Fleet),
   ];
 
-  // --- 4. 远海环湾摆渡游船（轨道更开阔，不再贴近别墅码头拥堵） ---
+  // --- 4. 码头摆渡游船＋真正登船出海再归岸循环的游客 ---
   const shuttleGroup = new T.Group();
   const sHullMat = new T.MeshLambertMaterial({ color: CREAM });
   const sTrimMat = new T.MeshLambertMaterial({ color: BERRY });
@@ -627,13 +845,18 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
       shuttleGroup.add(pole);
     }
   }
-  for (const [px, pz, dressHex] of [[-0.14, -0.18, SKY], [0.14, 0.08, LAVENDER]] as const) {
+  const onboardGroup = new T.Group();
+  for (const [px, pz, dressHex, hairHex] of [[-0.14, -0.16, SKY, 0x4b3532], [0.14, 0.10, BERRY, 0x3b2f38]] as const) {
     const pBody = new T.Mesh(new T.CylinderGeometry(0.065, 0.09, 0.22, 7), lambert(dressHex));
     pBody.position.set(px, 0.30, pz);
     const pHead = new T.Mesh(new T.SphereGeometry(0.075, 7, 6), skinMat);
     pHead.position.set(px, 0.46, pz);
-    shuttleGroup.add(pBody, pHead);
+    const pHair = new T.Mesh(new T.SphereGeometry(0.080, 7, 5), lambert(hairHex));
+    pHair.scale.set(1, 0.85, 1);
+    pHair.position.set(px, 0.48, pz - 0.015);
+    onboardGroup.add(pBody, pHead, pHair);
   }
+  shuttleGroup.add(onboardGroup);
   const sWake = new T.Mesh(
     new T.PlaneGeometry(0.58, 1.65),
     new T.MeshBasicMaterial({ color: 0xc2f6ee, transparent: true, opacity: 0.62, depthWrite: false }),
@@ -644,34 +867,62 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
   markNoPick(shuttleGroup);
   root.add(shuttleGroup);
 
-  // 开阔的南湾/东南/西南纯海面航道（完全避开主岛、西码头、村栈桥、桥墩、摩天轮岛与东北灯塔岬角）
-  const shuttleCurve = new T.CatmullRomCurve3(
+  // 码头尖端停靠点（位于村栈桥正前方开阔深水处，完全避开南侧停泊游艇）
+  const pierDock = pierPos(pierLen + 1.35, -0.35, WATER_Y + 0.03);
+  const dockPos = new T.Vector3(pierDock[0], WATER_Y + 0.03, pierDock[2]);
+  const ferryCurve = new T.CatmullRomCurve3(
     [
-      new T.Vector3(26.0, WATER_Y + 0.03, 24.0),
-      new T.Vector3(12.0, WATER_Y + 0.03, 39.0),
-      new T.Vector3(-14.0, WATER_Y + 0.03, 38.0),
-      new T.Vector3(-27.0, WATER_Y + 0.03, 23.0),
-      new T.Vector3(-14.0, WATER_Y + 0.03, 26.5),
-      new T.Vector3(10.0, WATER_Y + 0.03, 27.5),
+      dockPos.clone(),
+      new T.Vector3(27.2, WATER_Y + 0.03, 17.8),
+      new T.Vector3(24.8, WATER_Y + 0.03, 26.5),
+      new T.Vector3(11.5, WATER_Y + 0.03, 36.5),
+      new T.Vector3(-12.0, WATER_Y + 0.03, 36.5),
+      new T.Vector3(-23.0, WATER_Y + 0.03, 26.2),
+      new T.Vector3(-9.5, WATER_Y + 0.03, 25.4),
+      new T.Vector3(11.5, WATER_Y + 0.03, 25.8),
+      new T.Vector3(24.6, WATER_Y + 0.03, 20.5),
+      dockPos.clone(),
     ],
-    true,
+    false,
     "catmullrom",
-    0.5,
+    0.45,
   );
-  const shuttle: ShuttleBoatActor = { root: shuttleGroup, curve: shuttleCurve, speed: 0.011, phase: 0.06 };
+  const dockTan = ferryCurve.getTangent(0.01);
+  const dockYaw = Math.atan2(dockTan.x, dockTan.z);
 
-  // --- 5. 两艘轻划皮划艇（开阔西南/东南海湾，完全远离沙滩与码头，仅白天出现） ---
+  // 2 位乘船往返的动态游客：沿村栈桥步行登船 → 乘游船环游南湾 → 靠岸下船走回甜品站小憩再循环
+  const pierPath: readonly [number, number, number][] = [
+    [14.8, 0.056, 11.1],
+    [17.3, 0.056, 11.2],
+    pierPos(0.0, -0.12, 0.09),
+    pierPos(3.2, -0.12, deckY),
+    pierPos(pierLen - 0.55, -0.18, deckY),
+  ];
+  const ferryGuests: FerryGuestActor[] = [
+    { rig: buildWalker(SKY, 0x4b3532, true), sideOffset: -0.20, timeLag: 0 },
+    { rig: buildWalker(BERRY, 0x3b2f38, false), sideOffset: 0.22, timeLag: 0.9 },
+  ];
+  for (const fg of ferryGuests) root.add(fg.rig.root);
+
+  const ferry: ShuttleFerryActor = {
+    root: shuttleGroup,
+    onboardGroup,
+    curve: ferryCurve,
+    dockPos,
+    dockYaw,
+    pierPath,
+    guests: ferryGuests,
+  };
+
+  // --- 5. 两艘轻划皮划艇（开阔西南/东岸浅湾，远离码头、帆船与游泳区，仅白天出现） ---
   const kayaks: KayakActor[] = [];
   const kayakSpecs = [
-    { cx: -23.5, cz: 19.5, rx: 2.6, rz: 2.2, speed: 0.10, phase: 0.5, hull: CORAL, vest: CREAM },
-    { cx: 26.5, cz: 18.5, rx: 2.4, rz: 2.2, speed: 0.09, phase: 2.9, hull: MINT, vest: BUTTER },
+    { cx: -21.5, cz: 17.5, rx: 2.2, rz: 1.8, speed: 0.10, phase: 0.5, hull: CORAL, vest: CREAM },
+    { cx: 25.2, cz: 6.2, rx: 2.1, rz: 2.0, speed: 0.09, phase: 2.9, hull: MINT, vest: BUTTER },
   ] as const;
   for (const k of kayakSpecs) {
     const kg = new T.Group();
-    const hull = new T.Mesh(
-      new T.CapsuleGeometry(0.15, 0.95, 5, 10),
-      lambert(k.hull),
-    );
+    const hull = new T.Mesh(new T.CapsuleGeometry(0.15, 0.95, 5, 10), lambert(k.hull));
     hull.rotation.x = Math.PI / 2;
     hull.scale.set(1.0, 1.0, 0.52);
     hull.position.y = 0.04;
@@ -723,16 +974,24 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     root.add(beaconPivot);
   }
 
-  // 分时段切换：白天满活力 → 清晨/黄昏少量静谧游客 → 夜晚零野餐零沙滩人群、只留夜航光影
+  const phaseRef: { current: "morning" | "day" | "dusk" | "night" } = { current: "day" };
+
   root.userData.setCoastalPhase = (phase: "morning" | "day" | "dusk" | "night") => {
+    phaseRef.current = phase;
     const isDay = phase === "day";
     const isNight = phase === "night";
     const activeBeacon = isNight || phase === "dusk";
 
     dayPeakGroup.visible = isDay;
-    quietVisitorsGroup.visible = !isNight;
+    swimmersGroup.visible = isDay;
     for (const k of kayaks) k.root.visible = isDay;
-    for (const b of boats) b.root.visible = !isNight;
+    for (const s of strollers) {
+      s.rig.root.visible = isDay || (!isNight && s.quietAllowed);
+    }
+    for (const b of boats) {
+      b.root.visible = !isNight || b.keepAtNight;
+      b.mastLamp.visible = activeBeacon && b.root.visible;
+    }
     for (const g of gulls) g.root.visible = !isNight;
     sCabinLamp.visible = activeBeacon;
 
@@ -741,18 +1000,27 @@ export function createCoastalLifeActors(ridgeHeight?: (x: number, z: number) => 
     lanternCoreMat.opacity = isNight ? 0.76 : phase === "dusk" ? 0.50 : 0;
   };
 
-  root.userData.coastalLifeState = { gulls, boats, cars, shuttle, kayaks, beaconPivot } satisfies CoastalLifeState;
+  root.userData.coastalLifeState = {
+    gulls,
+    boats,
+    cars,
+    ferry,
+    kayaks,
+    strollers,
+    floatSwimmers,
+    lapSwimmers,
+    beaconPivot,
+    phaseRef,
+  } satisfies CoastalLifeState;
   return root;
 }
 
-/** 绑定并逐帧推进远景海鸥、帆船、跨海小车、码头摆渡船与小范围灯塔动画。 */
+/** 绑定并逐帧推进海鸥、6 艘分区帆船、停车场交替车队、环岛漫步与登船游客、海边游泳戏水与灯塔动画。 */
 export function bindCoastalLife(root: T.Object3D) {
   const host = root.getObjectByName("malibu_coastal_life_actors");
   const state = host?.userData.coastalLifeState as CoastalLifeState | undefined;
   if (!host || !state) return (_dt: number, _reduced: boolean) => {};
 
-  // Offset initial clock so frame 0 opens with Car 0 already parked in Bay 0
-  // while Car 1 is actively crossing the sea bridge toward Bay 1.
   let elapsed = 5.5;
   const sPos = new T.Vector3();
   const sTan = new T.Vector3();
@@ -778,9 +1046,79 @@ export function bindCoastalLife(root: T.Object3D) {
     car.driverGroup.visible = style.convertible;
   };
 
-  const CYCLE = 48.0;
+  const poseWalker = (rig: WalkerRig, x: number, y: number, z: number, yaw: number, walking: boolean, phase: number) => {
+    rig.root.position.set(x, y, z);
+    rig.root.rotation.y = yaw;
+    if (walking) {
+      const swing = Math.sin(phase) * 0.54;
+      rig.legL.rotation.x = swing;
+      rig.legR.rotation.x = -swing;
+      rig.armL.rotation.x = -swing * 0.65;
+      rig.armR.rotation.x = swing * 0.65;
+      rig.bodyGroup.position.y = Math.abs(Math.sin(phase)) * 0.028;
+    } else {
+      rig.legL.rotation.x = 0;
+      rig.legR.rotation.x = 0;
+      rig.armL.rotation.x = 0;
+      rig.armR.rotation.x = 0;
+      rig.bodyGroup.position.y = Math.sin(phase * 0.25) * 0.008;
+    }
+  };
+
+  const samplePolyline = (pts: readonly [number, number, number][], u: number): { x: number; y: number; z: number; dx: number; dz: number } => {
+    const segLens: number[] = [];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = Math.hypot(pts[i + 1]![0] - pts[i]![0], pts[i + 1]![2] - pts[i]![2]);
+      segLens.push(d);
+      total += d;
+    }
+    let dist = Math.max(0, Math.min(1, u)) * total;
+    for (let i = 0; i < segLens.length; i++) {
+      const len = segLens[i]!;
+      if (dist <= len || i === segLens.length - 1) {
+        const f = len > 1e-4 ? dist / len : 0;
+        const a = pts[i]!, b = pts[i + 1]!;
+        return {
+          x: lerp(a[0], b[0], f),
+          y: lerp(a[1], b[1], f),
+          z: lerp(a[2], b[2], f),
+          dx: b[0] - a[0],
+          dz: b[2] - a[2],
+        };
+      }
+      dist -= len;
+    }
+    const last = pts[pts.length - 1]!;
+    return { x: last[0], y: last[1], z: last[2], dx: 1, dz: 0 };
+  };
+
+  // Precompute segment durations for looping stroller routes
+  const routeMeta = new Map<readonly LoopWaypoint[], { segTimes: number[]; totalTime: number }>();
+  const getRouteMeta = (wps: readonly LoopWaypoint[], speed: number) => {
+    let m = routeMeta.get(wps);
+    if (!m) {
+      const segTimes: number[] = [];
+      let totalTime = 0;
+      for (let i = 0; i < wps.length; i++) {
+        const a = wps[i]!, b = wps[(i + 1) % wps.length]!;
+        const walkT = Math.hypot(b.x - a.x, b.z - a.z) / speed;
+        segTimes.push(a.dwell, walkT);
+        totalTime += a.dwell + walkT;
+      }
+      m = { segTimes, totalTime };
+      routeMeta.set(wps, m);
+    }
+    return m;
+  };
+
+  const CAR_CYCLE = 48.0;
+  const FERRY_CYCLE = 56.0;
 
   const apply = (t: number) => {
+    const isNight = state.phaseRef.current === "night";
+
+    // 1. 海鸥
     for (const gull of state.gulls) {
       if (!gull.root.visible) continue;
       const a = t * gull.speed + gull.phase;
@@ -797,6 +1135,7 @@ export function bindCoastalLife(root: T.Object3D) {
       gull.wingR.rotation.z = -flap;
     }
 
+    // 2. 6 艘分散在各大海域的动态帆船
     for (const boat of state.boats) {
       if (!boat.root.visible) continue;
       const a = t * boat.speed * boat.dir + boat.phase;
@@ -810,30 +1149,29 @@ export function bindCoastalLife(root: T.Object3D) {
       boat.root.rotation.z = sin(t * 1.15 + boat.phase) * 0.055;
     }
 
-    const localT = ((t % CYCLE) + CYCLE) % CYCLE;
+    // 3. 停车场双车位交替接力车队
+    const localCarT = ((t % CAR_CYCLE) + CAR_CYCLE) % CAR_CYCLE;
     for (const car of state.cars) {
-      // Bay 0: parked [0..13.5], departs [13.5..24.0], swaps at t=24 (u=1), arrives [24.0..35.0], parked [35.0..48.0]
-      // Bay 1: arrives [0..11.0], parked [11.0..37.5], departs [37.5..48.0], swaps at t=48 (u=1)
-      const tripIdx = car.bay === 0 ? Math.floor((t + 24.0) / CYCLE) : Math.floor(t / CYCLE);
+      const tripIdx = car.bay === 0 ? Math.floor((t + 24.0) / CAR_CYCLE) : Math.floor(t / CAR_CYCLE);
       applyCarStyle(car, tripIdx);
 
       let mode: "parked" | "arriving" | "departing" = "parked";
       let seg = 0;
       if (car.bay === 0) {
-        if (localT >= 13.5 && localT < 24.0) {
+        if (localCarT >= 13.5 && localCarT < 24.0) {
           mode = "departing";
-          seg = (localT - 13.5) / 10.5;
-        } else if (localT >= 24.0 && localT < 35.0) {
+          seg = (localCarT - 13.5) / 10.5;
+        } else if (localCarT >= 24.0 && localCarT < 35.0) {
           mode = "arriving";
-          seg = (localT - 24.0) / 11.0;
+          seg = (localCarT - 24.0) / 11.0;
         }
       } else {
-        if (localT < 11.0) {
+        if (localCarT < 11.0) {
           mode = "arriving";
-          seg = localT / 11.0;
-        } else if (localT >= 37.5) {
+          seg = localCarT / 11.0;
+        } else if (localCarT >= 37.5) {
           mode = "departing";
-          seg = (localT - 37.5) / 10.5;
+          seg = (localCarT - 37.5) / 10.5;
         }
       }
 
@@ -846,7 +1184,6 @@ export function bindCoastalLife(root: T.Object3D) {
         car.root.scale.setScalar(1);
         for (const hl of car.headLights) hl.visible = false;
       } else if (mode === "arriving") {
-        // Gentle deceleration as the car glides into its parking bay (u: 1 -> 0)
         const eased = seg < 0.86 ? (seg / 0.86) * 0.91 : 0.91 + 0.09 * smooth01((seg - 0.86) / 0.14);
         const u = Math.max(0, Math.min(1, 1 - eased));
         const uNext = Math.max(0, u - 0.005);
@@ -857,12 +1194,10 @@ export function bindCoastalLife(root: T.Object3D) {
         car.root.position.set(x0, y0, z0);
         car.root.rotation.y = u < 0.006 ? 0 : Math.atan2(dx, dz);
         car.root.rotation.x = -Math.atan2(dy, horiz);
-        // Only fade at the far mainland horizon (u > 0.94), never inside the parking lot
-        const farFade = u > 0.94 ? Math.max(0.001, (1 - u) / 0.06) : 1;
+        const farFade = u > 0.92 ? Math.max(0.001, (1 - u) / 0.08) : 1;
         car.root.scale.setScalar(farFade);
         for (const hl of car.headLights) hl.visible = true;
       } else {
-        // Departing (u: 0 -> 1): smoothly back out of the bay, turn onto the bridge approach, then cruise away
         const u = seg < 0.15
           ? 0.09 * Math.pow(seg / 0.15, 1.55)
           : 0.09 + 0.91 * ((seg - 0.15) / 0.85);
@@ -874,7 +1209,6 @@ export function bindCoastalLife(root: T.Object3D) {
         const fwdYaw = Math.atan2(dx, dz);
         let yaw = fwdYaw;
         if (seg < 0.07) {
-          // Back straight out of the bay before turning toward the sea bridge
           yaw = 0;
         } else if (seg < 0.17) {
           const turnT = smooth01((seg - 0.07) / 0.10);
@@ -885,19 +1219,113 @@ export function bindCoastalLife(root: T.Object3D) {
         car.root.position.set(x0, y0, z0);
         car.root.rotation.y = yaw;
         car.root.rotation.x = seg < 0.12 ? 0 : -Math.atan2(dy, horiz);
-        const farFade = u > 0.94 ? Math.max(0.001, (1 - u) / 0.06) : 1;
+        const farFade = u > 0.92 ? Math.max(0.001, (1 - u) / 0.08) : 1;
         car.root.scale.setScalar(farFade);
         for (const hl of car.headLights) hl.visible = true;
       }
     }
 
-    const su = (t * state.shuttle.speed + state.shuttle.phase) % 1;
-    state.shuttle.curve.getPointAt(su, sPos);
-    state.shuttle.curve.getTangentAt(su, sTan);
-    state.shuttle.root.position.set(sPos.x, sPos.y + sin(t * 1.6) * 0.028, sPos.z);
-    state.shuttle.root.rotation.y = Math.atan2(sTan.x, sTan.z);
-    state.shuttle.root.rotation.z = sin(t * 1.3) * 0.045;
+    // 4. 围绕别墅漫步并在甜品站/花市短暂停留的游客
+    for (const s of state.strollers) {
+      if (!s.rig.root.visible) continue;
+      const meta = getRouteMeta(s.waypoints, s.speed);
+      let rem = ((t + s.timeOffset) % meta.totalTime + meta.totalTime) % meta.totalTime;
+      for (let i = 0; i < s.waypoints.length; i++) {
+        const a = s.waypoints[i]!;
+        const b = s.waypoints[(i + 1) % s.waypoints.length]!;
+        const dwellT = meta.segTimes[i * 2]!;
+        const walkT = meta.segTimes[i * 2 + 1]!;
+        if (rem < dwellT) {
+          const yaw = a.lookX !== undefined && a.lookZ !== undefined
+            ? Math.atan2(a.lookX - a.x, a.lookZ - a.z)
+            : Math.atan2(b.x - a.x, b.z - a.z);
+          poseWalker(s.rig, a.x, a.y, a.z, yaw, false, t * 4.5 + s.timeOffset);
+          break;
+        }
+        rem -= dwellT;
+        if (rem <= walkT || i === s.waypoints.length - 1) {
+          const f = walkT > 1e-4 ? Math.min(1, rem / walkT) : 0;
+          const x = lerp(a.x, b.x, f);
+          const y = lerp(a.y, b.y, f);
+          const z = lerp(a.z, b.z, f);
+          const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+          poseWalker(s.rig, x, y, z, yaw, true, t * 6.8 * s.speed + s.timeOffset);
+          break;
+        }
+        rem -= walkT;
+      }
+    }
 
+    // 5. 摆渡游船＋码头登船/出海/归岸循环游客
+    const fT = ((t % FERRY_CYCLE) + FERRY_CYCLE) % FERRY_CYCLE;
+    const bob = sin(t * 1.6) * 0.026;
+    if (fT < 11.0) {
+      // 游船在码头静候，两位游客沿栈桥走来登船
+      state.ferry.root.position.set(state.ferry.dockPos.x, state.ferry.dockPos.y + bob, state.ferry.dockPos.z);
+      state.ferry.root.rotation.y = state.ferry.dockYaw;
+      state.ferry.root.rotation.z = sin(t * 1.3) * 0.032;
+      const boarded = fT >= 9.5;
+      state.ferry.onboardGroup.visible = !isNight && boarded;
+      for (const fg of state.ferry.guests) {
+        if (isNight || boarded) {
+          fg.rig.root.visible = false;
+        } else {
+          fg.rig.root.visible = true;
+          const walkProg = Math.min(1, Math.max(0, (fT - fg.timeLag) / 8.2));
+          const p = samplePolyline(state.ferry.pierPath, walkProg);
+          const len = Math.hypot(p.dx, p.dz) || 1;
+          const nx = -p.dz / len, nz = p.dx / len;
+          poseWalker(
+            fg.rig,
+            p.x + nx * fg.sideOffset,
+            p.y,
+            p.z + nz * fg.sideOffset,
+            Math.atan2(p.dx, p.dz),
+            walkProg < 0.99,
+            t * 6.4 + fg.timeLag,
+          );
+        }
+      }
+    } else if (fT < 45.0) {
+      // 游船载客环游开阔南湾海域
+      const su = smooth01((fT - 11.0) / 34.0);
+      state.ferry.curve.getPointAt(su, sPos);
+      state.ferry.curve.getTangentAt(su, sTan);
+      state.ferry.root.position.set(sPos.x, sPos.y + bob, sPos.z);
+      state.ferry.root.rotation.y = Math.atan2(sTan.x, sTan.z);
+      state.ferry.root.rotation.z = sin(t * 1.3) * 0.045;
+      state.ferry.onboardGroup.visible = !isNight;
+      for (const fg of state.ferry.guests) fg.rig.root.visible = false;
+    } else {
+      // 游船返港靠岸，游客下船走回广场小憩
+      state.ferry.root.position.set(state.ferry.dockPos.x, state.ferry.dockPos.y + bob, state.ferry.dockPos.z);
+      state.ferry.root.rotation.y = state.ferry.dockYaw;
+      state.ferry.root.rotation.z = sin(t * 1.3) * 0.032;
+      state.ferry.onboardGroup.visible = false;
+      for (const fg of state.ferry.guests) {
+        if (isNight) {
+          fg.rig.root.visible = false;
+        } else {
+          fg.rig.root.visible = true;
+          const retProg = Math.min(1, Math.max(0, (fT - 45.2 - fg.timeLag * 0.7) / 8.0));
+          const p = samplePolyline(state.ferry.pierPath, 1 - retProg);
+          const len = Math.hypot(p.dx, p.dz) || 1;
+          const nx = -p.dz / len, nz = p.dx / len;
+          const walking = retProg < 0.98;
+          poseWalker(
+            fg.rig,
+            p.x + nx * fg.sideOffset,
+            p.y,
+            p.z + nz * fg.sideOffset,
+            Math.atan2(-p.dx, -p.dz),
+            walking,
+            t * 6.4 + fg.timeLag,
+          );
+        }
+      }
+    }
+
+    // 6. 白天皮划艇
     for (const k of state.kayaks) {
       if (!k.root.visible) continue;
       const a = t * k.speed + k.phase;
@@ -908,6 +1336,35 @@ export function bindCoastalLife(root: T.Object3D) {
       k.root.position.set(x, WATER_Y + 0.01 + sin(t * 2.1 + k.phase) * 0.022, z);
       k.root.rotation.y = Math.atan2(dx, dz);
       k.root.rotation.z = sin(t * 2.6 + k.phase) * 0.06;
+    }
+
+    // 7. 白天浅滩游泳圈戏水 & 海滨游泳游客
+    if (!isNight) {
+      for (const fs of state.floatSwimmers) {
+        const a = t * 0.35 + fs.phase;
+        fs.root.position.set(
+          fs.cx + cos(a) * fs.driftR,
+          WATER_Y + 0.01 + sin(t * 2.2 + fs.phase) * 0.025,
+          fs.cz + sin(a * 0.85) * fs.driftR * 0.72,
+        );
+        fs.root.rotation.y = t * 0.25 + fs.phase;
+        fs.root.rotation.z = sin(t * 1.9 + fs.phase) * 0.07;
+        const rPulse = 1 + 0.24 * ((t * 0.55 + fs.phase) % 1);
+        fs.ripple.scale.setScalar(rPulse);
+      }
+      for (const ls of state.lapSwimmers) {
+        const a = t * ls.speed + ls.phase;
+        const x = ls.cx + cos(a) * ls.rx;
+        const z = ls.cz + sin(a) * ls.rz;
+        const dx = -sin(a) * ls.rx;
+        const dz = cos(a) * ls.rz;
+        ls.root.position.set(x, WATER_Y + 0.005 + sin(t * 3.0 + ls.phase) * 0.018, z);
+        ls.root.rotation.y = Math.atan2(dx, dz);
+        const stroke = t * 4.6 + ls.phase;
+        ls.armL.rotation.x = Math.sin(stroke) * 0.72;
+        ls.armR.rotation.x = -Math.sin(stroke) * 0.72;
+        ls.ripple.scale.set(0.95 + Math.sin(stroke) * 0.14, 1, 1.35 + Math.cos(stroke) * 0.16);
+      }
     }
 
     if (state.beaconPivot && state.beaconPivot.visible) {

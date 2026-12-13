@@ -190,71 +190,6 @@ export const Scene3D = memo(function Scene3D(props: Props) {
     house.setView(propsRef.current.floorView, propsRef.current.focusRoom);
     renderer.shadowMap.needsUpdate = true;
 
-    // Subtle slow-drifting warm golden fireflies hovering over the courtyard garden & coastal meadow at dusk/night
-    const fireflyCount = 42;
-    const fireflyBase = new Float32Array(fireflyCount * 3);
-    const fireflyPos = new Float32Array(fireflyCount * 3);
-    const fireflySeeds = new Float32Array(fireflyCount * 3);
-    const zones: readonly [number, number, number, number, number][] = [
-      [-3.4, 5.5, 2.2, 0.55, 1.85],   // front fountain & lawn
-      [-9.8, 2.4, 3.2, 0.45, 1.95],   // west coastal meadow & hammock
-      [-1.8, -6.1, 1.8, 0.70, 2.25],  // NW rose pergola & rear garden
-      [6.4, 2.6, 2.0, 0.60, 2.05],    // east rose gate & poolside garden
-    ];
-    for (let i = 0; i < fireflyCount; i++) {
-      const z = zones[i % zones.length]!;
-      const h1 = Math.sin(i * 19.37 + 0.7) * 43758.5453;
-      const h2 = Math.sin(i * 41.13 + 1.9) * 29481.2317;
-      const h3 = Math.sin(i * 73.91 + 3.1) * 18374.6193;
-      const r1 = h1 - Math.floor(h1);
-      const r2 = h2 - Math.floor(h2);
-      const r3 = h3 - Math.floor(h3);
-      const ang = r1 * Math.PI * 2;
-      const rad = Math.sqrt(r2) * z[2];
-      const bx = z[0] + Math.cos(ang) * rad;
-      const by = z[3] + r3 * (z[4] - z[3]);
-      const bz = z[1] + Math.sin(ang) * rad;
-      fireflyBase[i * 3] = fireflyPos[i * 3] = bx;
-      fireflyBase[i * 3 + 1] = fireflyPos[i * 3 + 1] = by;
-      fireflyBase[i * 3 + 2] = fireflyPos[i * 3 + 2] = bz;
-      fireflySeeds[i * 3] = r1 * Math.PI * 2;
-      fireflySeeds[i * 3 + 1] = 0.35 + r2 * 0.42;
-      fireflySeeds[i * 3 + 2] = 0.22 + r3 * 0.32;
-    }
-    const fireflyGeo = new THREE.BufferGeometry();
-    const fireflyPosAttr = new THREE.BufferAttribute(fireflyPos, 3);
-    fireflyGeo.setAttribute("position", fireflyPosAttr);
-    const ffCanvas = document.createElement("canvas");
-    ffCanvas.width = ffCanvas.height = 32;
-    const ffCtx = ffCanvas.getContext("2d");
-    if (ffCtx) {
-      const g = ffCtx.createRadialGradient(16, 16, 1, 16, 16, 15);
-      g.addColorStop(0, "rgba(255, 249, 214, 1)");
-      g.addColorStop(0.35, "rgba(255, 214, 134, 0.72)");
-      g.addColorStop(1, "rgba(255, 196, 102, 0)");
-      ffCtx.fillStyle = g;
-      ffCtx.fillRect(0, 0, 32, 32);
-    }
-    const fireflyTex = new THREE.CanvasTexture(ffCanvas);
-    const fireflyMat = new THREE.PointsMaterial({
-      map: fireflyTex,
-      color: 0xffe49c,
-      size: 0.22,
-      transparent: true,
-      opacity: 0.82,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-      toneMapped: false,
-    });
-    const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
-    fireflies.name = "garden_evening_fireflies";
-    fireflies.frustumCulled = false;
-    fireflies.renderOrder = 14;
-    fireflies.userData.skipVillaPicking = true;
-    fireflies.visible = false;
-    scene.add(fireflies);
-
     const applyHorizon = (phase: DayPhase,view: FloorView) => {
       const look=phaseLook(phase), wide=view==="coast";
       const fog=coastalHorizon(phase,look.fogNear,look.fogFar,wide,look.bg);
@@ -286,8 +221,6 @@ export const Scene3D = memo(function Scene3D(props: Props) {
       renderer.shadowMap.needsUpdate = true;
       fill.color.set(look.fillColor);
       fill.intensity = look.fillIntensity;
-      fireflies.visible = phase === "dusk" || phase === "night";
-      fireflyMat.opacity = phase === "dusk" ? 0.48 : 0.85;
       setBounce(phase);
       setTerraceGlow(phase);
       house.setPhase(phase);
@@ -640,20 +573,6 @@ export const Scene3D = memo(function Scene3D(props: Props) {
         tickBayWheel(dt, reduceMotion, camera);
         tickCoastalLife(dt, reduceMotion);
         indoorLife.update(effectsTime, reduceMotion, mobileBudget&&moving);
-        if (fireflies.visible && !reduceMotion) {
-          for (let i = 0; i < fireflyCount; i++) {
-            const ph = fireflySeeds[i * 3]!;
-            const sp = fireflySeeds[i * 3 + 1]!;
-            const amp = fireflySeeds[i * 3 + 2]!;
-            const t = effectsTime * sp + ph;
-            fireflyPos[i * 3] = fireflyBase[i * 3]! + Math.sin(t) * amp;
-            fireflyPos[i * 3 + 1] = fireflyBase[i * 3 + 1]! + Math.sin(t * 1.35 + 1.1) * (amp * 0.55);
-            fireflyPos[i * 3 + 2] = fireflyBase[i * 3 + 2]! + Math.cos(t * 0.82) * amp;
-          }
-          fireflyPosAttr.needsUpdate = true;
-          const baseOp = propsRef.current.dayPhase === "dusk" ? 0.44 : 0.78;
-          fireflyMat.opacity = baseOp + Math.sin(effectsTime * 1.6) * 0.14;
-        }
         openingCast.tick(camera,dt,{reduced:reduceMotion,moving,phase:propsRef.current.dayPhase,view:propsRef.current.floorView,pure:propsRef.current.pure,working:residentWorking.current});
         renderer.render(scene, camera);
         const models=openingCast.readyCount,total=openingCast.total;
@@ -711,9 +630,6 @@ export const Scene3D = memo(function Scene3D(props: Props) {
       delete wrap.dataset.actorStage;delete wrap.dataset.actorModels;
       openingCast.dispose();
       house.dispose();
-      fireflyGeo.dispose();
-      fireflyMat.dispose();
-      fireflyTex.dispose();
       sun.shadow.dispose();
       sunlitSky?.dispose();
       morningSky?.dispose();
