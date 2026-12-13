@@ -417,7 +417,7 @@ export function createCoastalLifeActors(
   // --- 0A. 白天专属野餐毯与露天咖啡座（静坐场景，夜晚收起） ---
   const dayPeakGroup = new T.Group();
   dayPeakGroup.name = "coastal_day_peak_life";
-  const { ice, truck } = SHOP_PLAZA;
+  const { ice, surf, truck } = SHOP_PLAZA;
   const { angle, landBack, len: pierLen, deckY } = MALIBU_VILLAGE_PIER;
   const pc = cos(angle), ps = sin(angle);
   const pRoot = (shoreFn ? shoreFn(angle) : 21.66) - landBack;
@@ -480,44 +480,103 @@ export function createCoastalLifeActors(
   markNoPick(dayPeakGroup);
   root.add(dayPeakGroup);
 
-  // --- 0B. 围绕别墅环岛漫步的动态游客（会在甜品站、花市与海景台自然停留再出发） ---
-  const scenicVillaLoop: readonly LoopWaypoint[] = [
-    { x: 5.8, y: 0.04, z: 12.6, dwell: 0 },
-    { x: ice.x - 0.25, y: 0.05, z: ice.z - 1.35, dwell: 4.5, lookX: ice.x, lookZ: ice.z },           // 冰淇淋甜品站停留
-    { x: truck.x - 0.25, y: 0.05, z: truck.z - 1.22, dwell: 3.0, lookX: truck.x, lookZ: truck.z },   // 复古咖啡餐车停留
-    { x: 14.3, y: 0.04, z: 6.0, dwell: 4.0, lookX: 15.6, lookZ: 6.2 },                               // 鲜花甜点小集市停留
-    { x: 16.4, y: 0.04, z: -1.4, dwell: 0 },
-    { x: 11.4, y: 0.04, z: -10.2, dwell: 0 },
-    { x: 2.2, y: 0.04, z: -10.8, dwell: 0 },
-    { x: -4.2, y: 0.04, z: -10.2, dwell: 0 },
-    { x: -7.9, y: 0.04, z: -2.4, dwell: 0 },
-    { x: -8.1, y: 0.04, z: 8.6, dwell: 0 },
-    { x: -2.2, y: 0.04, z: 13.8, dwell: 2.8, lookX: -2.2, lookZ: 20.0 },                             // 南湾海景停留
+  // --- 0B. 沿真实滨海步道与木栈道漫步的动态游客（严格位于别墅围栏与私人泳池露台之外，零穿模零撞障） ---
+  // 路线 1：南岸石板主步道＆甜品咖啡商业广场往返（z >= 10.62，严格避开围栏 z=7.15、敞篷车位、商铺与长椅）
+  const southPromenadeLoop: readonly LoopWaypoint[] = [
+    { x: -4.35, y: 0.048, z: 15.18, dwell: 4.2, lookX: ice.x, lookZ: ice.z },          // 冰淇淋甜品站柜台前停留
+    { x: -4.35, y: 0.049, z: 11.15, dwell: 0 },                                         // 沿石板支路北上回主步道
+    { x: -1.54, y: 0.050, z: 11.28, dwell: 3.4, lookX: truck.x, lookZ: truck.z },      // 复古咖啡餐车前停留
+    { x: 2.20, y: 0.050, z: 11.12, dwell: 0 },                                          // 敞篷车位南侧主石板步道
+    { x: 5.84, y: 0.050, z: 11.28, dwell: 3.4, lookX: surf.x, lookZ: surf.z },         // 冲浪小屋前停留
+    { x: 12.80, y: 0.050, z: 11.15, dwell: 0 },                                         // 东段主石板步道
+    { x: 14.85, y: 0.054, z: 11.18, dwell: 0 },                                         // 绕过泳池咖啡座南侧
+    { x: 16.95, y: 0.056, z: 11.20, dwell: 2.8, lookX: 23.0, lookZ: 15.0 },            // 码头入口海景小憩
+    { x: 14.85, y: 0.054, z: 11.18, dwell: 0 },
+    { x: 12.60, y: 0.050, z: 10.62, dwell: 0 },                                         // 主步道北侧返程车道
+    { x: 5.84, y: 0.050, z: 10.62, dwell: 0 },
+    { x: -1.54, y: 0.050, z: 10.62, dwell: 0 },
+    { x: -4.35, y: 0.049, z: 10.62, dwell: 0 },
   ];
 
-  const beachLoop: readonly LoopWaypoint[] = [
-    { x: 2.0, y: 0.02, z: 16.4, dwell: 0 },
-    { x: 8.8, y: 0.02, z: 15.1, dwell: 2.6, lookX: 10.0, lookZ: 21.0 },
-    { x: 14.2, y: 0.03, z: 12.0, dwell: 0 },
-    { x: 16.8, y: 0.03, z: 6.8, dwell: 3.4, lookX: 15.6, lookZ: 6.2 },
-    { x: 17.2, y: 0.02, z: 0.2, dwell: 0 },
-    { x: 14.6, y: 0.04, z: 8.2, dwell: 0 },
-    { x: 8.4, y: 0.04, z: 12.6, dwell: 0 },
-    { x: -4.6, y: 0.02, z: 14.8, dwell: 2.2, lookX: -4.6, lookZ: 20.0 },
-    { x: -11.4, y: 0.02, z: 11.6, dwell: 0 },
-    { x: -6.8, y: 0.04, z: 12.6, dwell: 0 },
+  // 路线 2：北岸滨海木栈道＆玫瑰半岛观景栈桥漫步（严格沿 BOARDWALK 与 Rose Walk 中心行进，远离围栏与停车场）
+  const northBoardwalkLoop: readonly LoopWaypoint[] = [
+    { x: 7.03, y: 0.078, z: -10.04, dwell: 2.2, lookX: 11.0, lookZ: -16.0 },
+    { x: 5.92, y: 0.078, z: -10.97, dwell: 0 },
+    { x: 4.71, y: 0.078, z: -11.34, dwell: 0 },
+    { x: 3.11, y: 0.078, z: -11.42, dwell: 0 },
+    { x: 1.52, y: 0.078, z: -11.47, dwell: 0 },
+    { x: 0.56, y: 0.078, z: -11.55, dwell: 0 },                                         // 护栏开口处步入玫瑰栈桥
+    { x: 0.42, y: 0.055, z: -12.50, dwell: 0 },
+    { x: 0.75, y: 0.026, z: -14.12, dwell: 0 },
+    { x: 1.15, y: 0.029, z: -15.60, dwell: 0 },
+    { x: 1.02, y: 0.033, z: -17.03, dwell: 0 },
+    { x: 0.51, y: 0.046, z: -18.12, dwell: 0 },
+    { x: -0.15, y: 0.071, z: -20.22, dwell: 0 },
+    { x: -0.10, y: 0.087, z: -22.20, dwell: 0 },
+    { x: -0.94, y: 0.105, z: -23.70, dwell: 0 },
+    { x: -1.30, y: 0.109, z: -24.32, dwell: 0 },                                        // 正中穿过玫瑰花拱门
+    { x: -1.30, y: 0.109, z: -25.32, dwell: 4.5, lookX: -1.30, lookZ: -32.0 },         // 玫瑰岬圆形观海平台远眺
+    { x: -1.30, y: 0.109, z: -24.32, dwell: 0 },
+    { x: -0.94, y: 0.105, z: -23.70, dwell: 0 },
+    { x: -0.10, y: 0.087, z: -22.20, dwell: 0 },
+    { x: -0.15, y: 0.071, z: -20.22, dwell: 0 },
+    { x: 0.51, y: 0.046, z: -18.12, dwell: 0 },
+    { x: 1.02, y: 0.033, z: -17.03, dwell: 0 },
+    { x: 1.15, y: 0.029, z: -15.60, dwell: 0 },
+    { x: 0.75, y: 0.026, z: -14.12, dwell: 0 },
+    { x: 0.42, y: 0.055, z: -12.50, dwell: 0 },
+    { x: 0.56, y: 0.078, z: -11.55, dwell: 0 },
+    { x: -0.24, y: 0.078, z: -11.63, dwell: 0 },
+    { x: -1.56, y: 0.078, z: -11.99, dwell: 0 },
+    { x: -3.14, y: 0.078, z: -12.16, dwell: 0 },
+    { x: -4.52, y: 0.078, z: -12.06, dwell: 0 },
+    { x: -6.15, y: 0.078, z: -11.77, dwell: 0 },
+    { x: -7.51, y: 0.078, z: -11.44, dwell: 3.0, lookX: -9.5, lookZ: -18.0 },          // 西端栈道看海（严格在停车场东侧）
+    { x: -6.15, y: 0.078, z: -11.77, dwell: 0 },
+    { x: -4.52, y: 0.078, z: -12.06, dwell: 0 },
+    { x: -3.14, y: 0.078, z: -12.16, dwell: 0 },
+    { x: -1.56, y: 0.078, z: -11.99, dwell: 0 },
+    { x: -0.24, y: 0.078, z: -11.63, dwell: 0 },
+    { x: 1.52, y: 0.078, z: -11.47, dwell: 0 },
+    { x: 3.11, y: 0.078, z: -11.42, dwell: 0 },
+    { x: 4.71, y: 0.078, z: -11.34, dwell: 0 },
+    { x: 5.92, y: 0.078, z: -10.97, dwell: 0 },
+  ];
+
+  // 路线 3：东岸外围观海草坡＆鲜花甜点集市环线（严格位于泳池露台与鲜花摊外侧，绕开全部椰树、咖啡桌与遮阳伞）
+  const eastCoastLoop: readonly LoopWaypoint[] = [
+    { x: 15.10, y: 0.054, z: 11.18, dwell: 0 },
+    { x: 17.20, y: 0.052, z: 11.20, dwell: 0 },
+    { x: 18.55, y: 0.038, z: 8.95, dwell: 0 },
+    { x: 18.45, y: 0.038, z: 6.20, dwell: 3.8, lookX: 15.6, lookZ: 6.2 },              // 鲜花甜点集市东侧开阔处停留
+    { x: 17.85, y: 0.035, z: 2.40, dwell: 0 },
+    { x: 17.75, y: 0.035, z: -1.20, dwell: 0 },                                         // 避开 (15.97,-1.2) 与 (21.12,-2.14) 椰树
+    { x: 15.80, y: 0.035, z: -5.20, dwell: 0 },                                         // 避开东岸遮阳伞 (18.2,-5.8)
+    { x: 12.60, y: 0.038, z: -8.30, dwell: 0 },
+    { x: 8.60, y: 0.042, z: -8.35, dwell: 0 },                                          // 沿东北花园小径外沿行进
+    { x: 7.15, y: 0.055, z: -8.95, dwell: 0 },
+    { x: 7.03, y: 0.078, z: -10.04, dwell: 2.8, lookX: 7.03, lookZ: -18.0 },           // 北木栈道东端看海后原路返回
+    { x: 7.15, y: 0.055, z: -8.95, dwell: 0 },
+    { x: 8.60, y: 0.042, z: -8.35, dwell: 0 },
+    { x: 12.60, y: 0.038, z: -8.30, dwell: 0 },
+    { x: 15.80, y: 0.035, z: -5.20, dwell: 0 },
+    { x: 17.75, y: 0.035, z: -1.20, dwell: 0 },
+    { x: 17.85, y: 0.035, z: 2.40, dwell: 0 },
+    { x: 18.45, y: 0.038, z: 6.20, dwell: 0 },
+    { x: 18.55, y: 0.038, z: 8.95, dwell: 0 },
+    { x: 17.20, y: 0.052, z: 11.20, dwell: 0 },
   ];
 
   const strollerConfigs: readonly {
     outfit: number; hair: number; hasHat: boolean;
     waypoints: readonly LoopWaypoint[]; speed: number; timeOffset: number; quietAllowed: boolean;
   }[] = [
-    { outfit: BERRY, hair: 0x5d4137, hasHat: true, waypoints: scenicVillaLoop, speed: 1.05, timeOffset: 2.0, quietAllowed: true },
-    { outfit: SKY, hair: 0x3b2f38, hasHat: false, waypoints: scenicVillaLoop, speed: 0.96, timeOffset: 24.0, quietAllowed: true },
-    { outfit: MINT, hair: 0x463532, hasHat: false, waypoints: scenicVillaLoop, speed: 1.02, timeOffset: 46.0, quietAllowed: false },
-    { outfit: BUTTER, hair: 0x6f4b3a, hasHat: true, waypoints: scenicVillaLoop, speed: 0.92, timeOffset: 68.0, quietAllowed: false },
-    { outfit: CORAL, hair: 0x3f3234, hasHat: true, waypoints: beachLoop, speed: 0.94, timeOffset: 8.0, quietAllowed: true },
-    { outfit: LAVENDER, hair: 0x4c3733, hasHat: false, waypoints: beachLoop, speed: 1.00, timeOffset: 38.0, quietAllowed: false },
+    { outfit: BERRY, hair: 0x5d4137, hasHat: true, waypoints: southPromenadeLoop, speed: 0.98, timeOffset: 2.0, quietAllowed: true },
+    { outfit: SKY, hair: 0x3b2f38, hasHat: false, waypoints: southPromenadeLoop, speed: 0.94, timeOffset: 34.0, quietAllowed: false },
+    { outfit: MINT, hair: 0x463532, hasHat: false, waypoints: northBoardwalkLoop, speed: 0.96, timeOffset: 6.0, quietAllowed: true },
+    { outfit: BUTTER, hair: 0x6f4b3a, hasHat: true, waypoints: northBoardwalkLoop, speed: 0.92, timeOffset: 54.0, quietAllowed: false },
+    { outfit: CORAL, hair: 0x3f3234, hasHat: true, waypoints: eastCoastLoop, speed: 0.95, timeOffset: 10.0, quietAllowed: true },
+    { outfit: LAVENDER, hair: 0x4c3733, hasHat: false, waypoints: eastCoastLoop, speed: 0.91, timeOffset: 44.0, quietAllowed: false },
   ];
 
   const strollers: StrollerActor[] = [];
@@ -892,7 +951,7 @@ export function createCoastalLifeActors(
 
   // 2 位乘船往返的动态游客：沿村栈桥步行登船 → 乘游船环游南湾 → 靠岸下船走回甜品站小憩再循环
   const pierPath: readonly [number, number, number][] = [
-    [14.8, 0.056, 11.1],
+    [15.1, 0.056, 11.18],
     [17.3, 0.056, 11.2],
     pierPos(0.0, -0.12, 0.09),
     pierPos(3.2, -0.12, deckY),
@@ -1093,21 +1152,22 @@ export function bindCoastalLife(root: T.Object3D) {
     return { x: last[0], y: last[1], z: last[2], dx: 1, dz: 0 };
   };
 
-  // Precompute segment durations for looping stroller routes
-  const routeMeta = new Map<readonly LoopWaypoint[], { segTimes: number[]; totalTime: number }>();
-  const getRouteMeta = (wps: readonly LoopWaypoint[], speed: number) => {
-    let m = routeMeta.get(wps);
+  // Precompute segment durations per stroller (respecting each actor's individual speed)
+  const routeMeta = new Map<StrollerActor, { segTimes: number[]; totalTime: number }>();
+  const getRouteMeta = (actor: StrollerActor) => {
+    let m = routeMeta.get(actor);
     if (!m) {
+      const wps = actor.waypoints;
       const segTimes: number[] = [];
       let totalTime = 0;
       for (let i = 0; i < wps.length; i++) {
         const a = wps[i]!, b = wps[(i + 1) % wps.length]!;
-        const walkT = Math.hypot(b.x - a.x, b.z - a.z) / speed;
+        const walkT = Math.hypot(b.x - a.x, b.z - a.z) / actor.speed;
         segTimes.push(a.dwell, walkT);
         totalTime += a.dwell + walkT;
       }
       m = { segTimes, totalTime };
-      routeMeta.set(wps, m);
+      routeMeta.set(actor, m);
     }
     return m;
   };
@@ -1228,7 +1288,7 @@ export function bindCoastalLife(root: T.Object3D) {
     // 4. 围绕别墅漫步并在甜品站/花市短暂停留的游客
     for (const s of state.strollers) {
       if (!s.rig.root.visible) continue;
-      const meta = getRouteMeta(s.waypoints, s.speed);
+      const meta = getRouteMeta(s);
       let rem = ((t + s.timeOffset) % meta.totalTime + meta.totalTime) % meta.totalTime;
       for (let i = 0; i < s.waypoints.length; i++) {
         const a = s.waypoints[i]!;
